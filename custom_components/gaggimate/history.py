@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import DOMAIN
+
 if TYPE_CHECKING:
     from .coordinator import GaggiMateCoordinator
 
@@ -218,7 +220,9 @@ async def async_trim_shot_history(
     if not isinstance(max_shots, int) or max_shots <= 0:
         raise ValueError("max_shots must be a positive integer")
     if not coordinators:
-        raise HomeAssistantError("No GaggiMate devices are configured")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="no_devices"
+        )
 
     problems: list[str] = []
     for coordinator in coordinators:
@@ -229,4 +233,8 @@ async def async_trim_shot_history(
             problems.append(f"{coordinator.host}: {err}")
 
     if problems:
-        raise HomeAssistantError("Shot history trim problems: " + "; ".join(problems))
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="trim_problems",
+            translation_placeholders={"problems": "; ".join(problems)},
+        )

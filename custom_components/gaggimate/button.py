@@ -147,12 +147,13 @@ async def async_setup_entry(
 class GaggiMateStartBrewButton(GaggiMateEntity, ButtonEntity):
     """Start brew button."""
 
+    _english_name = "Start Brew"
+    _attr_translation_key = UNIQUE_ID_BREW_START
     _attr_icon = "mdi:coffee"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Start Brew"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_BREW_START}"
 
     async def async_press(self) -> None:
@@ -168,12 +169,13 @@ class GaggiMateStartBrewButton(GaggiMateEntity, ButtonEntity):
 class GaggiMateStopBrewButton(GaggiMateEntity, ButtonEntity):
     """Stop brew button."""
 
+    _english_name = "Stop Brew"
+    _attr_translation_key = UNIQUE_ID_BREW_STOP
     _attr_icon = "mdi:stop"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Stop Brew"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_BREW_STOP}"
 
     async def async_press(self) -> None:
@@ -189,12 +191,13 @@ class GaggiMateStopBrewButton(GaggiMateEntity, ButtonEntity):
 class GaggiMateFlushButton(GaggiMateEntity, ButtonEntity):
     """Flush button."""
 
+    _english_name = "Flush"
+    _attr_translation_key = UNIQUE_ID_FLUSH
     _attr_icon = "mdi:water-pump"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Flush"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_FLUSH}"
 
     async def async_press(self) -> None:
@@ -222,7 +225,7 @@ class GaggiMateButton(GaggiMateEntity, ButtonEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     @property
     def available(self) -> bool:

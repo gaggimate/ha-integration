@@ -132,7 +132,7 @@ class GaggiMateNumber(GaggiMateEntity, NumberEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     @property
     def native_value(self) -> float | None:

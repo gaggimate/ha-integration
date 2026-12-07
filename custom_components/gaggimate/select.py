@@ -69,12 +69,13 @@ async def async_setup_entry(
 class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):
     """Mode selection entity."""
 
+    _english_name = "Mode"
+    _attr_translation_key = UNIQUE_ID_MODE_SELECT
     _attr_icon = "mdi:coffee-maker"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the select entity."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Mode"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_MODE_SELECT}"
 
     @property
@@ -115,7 +116,11 @@ class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):
                 break
 
         if mode_id is None or option not in self.options:
-            raise ServiceValidationError(f"Invalid mode option: {option}")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_mode_option",
+                translation_placeholders={"option": option},
+            )
 
         try:
             await self.coordinator.set_mode(mode_id)
@@ -128,12 +133,13 @@ class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):
 class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):
     """Profile selection entity."""
 
+    _english_name = "Profile"
+    _attr_translation_key = UNIQUE_ID_PROFILE_SELECT
     _attr_icon = "mdi:coffee"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the select entity."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Profile"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_PROFILE_SELECT}"
 
     @property
@@ -152,7 +158,11 @@ class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):
         """Change the selected profile."""
         profile_id = self.coordinator.profiles.get(option)
         if profile_id is None:
-            raise ServiceValidationError(f"Profile not found: {option}")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="profile_not_found",
+                translation_placeholders={"option": option},
+            )
 
         try:
             await self.coordinator.select_profile(profile_id)
@@ -177,7 +187,7 @@ class GaggiMateSelect(GaggiMateEntity, SelectEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     @property
     def available(self) -> bool:
@@ -196,7 +206,11 @@ class GaggiMateSelect(GaggiMateEntity, SelectEntity):
         """Change the update channel."""
         channel = next((key for key, label in OTA_CHANNELS.items() if label == option), None)
         if channel is None:
-            raise ServiceValidationError(f"Invalid update channel option: {option}")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_update_channel",
+                translation_placeholders={"option": option},
+            )
 
         try:
             await self.coordinator.set_ota_channel(channel)

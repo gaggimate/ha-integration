@@ -146,7 +146,7 @@ class GaggiMateEvent(GaggiMateEntity, EventEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to the coordinator's event bus (removed with the entity)."""

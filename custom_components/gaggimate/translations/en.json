@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Set up GaggiMate",
@@ -20,14 +21,14 @@
     },
     "abort": {
       "already_configured": "This device is already configured.",
-      "cannot_connect": "Cannot connect to discovered device."
+      "cannot_connect": "Cannot connect to discovered device.",
+      "unknown": "An unexpected error occurred."
     }
-  }
-  ,
+  },
   "services": {
     "trim_shot_history": {
       "name": "Trim shot history",
-      "description": "Delete oldest shots so that only the specified number of most recent shots remain on the device.",
+      "description": "Delete the oldest shots so that at most the specified number remain on the device. Preserved annotated shots are not counted.",
       "fields": {
         "max_shots": {
           "name": "Maximum shots to keep",
@@ -39,6 +40,502 @@
           "description": "Exclude annotated shots from trimming; max_shots applies only to non-annotated shots.",
           "example": "false"
         }
+      }
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "WebSocket not connected"
+    },
+    "send_failed": {
+      "message": "Failed to send message: {error}"
+    },
+    "response_timeout": {
+      "message": "Timed out waiting for response"
+    },
+    "connection_lost": {
+      "message": "Connection lost"
+    },
+    "device_error": {
+      "message": "GaggiMate reported an error: {error}"
+    },
+    "not_ready": {
+      "message": "GaggiMate is not ready (state: {state}: {message})"
+    },
+    "no_status_data": {
+      "message": "No status data available"
+    },
+    "target_temperature_missing": {
+      "message": "Target temperature missing"
+    },
+    "flush_stop_failed": {
+      "message": "Flush stop failed"
+    },
+    "cleaning_start_failed": {
+      "message": "Machine busy or profile unavailable"
+    },
+    "cleaning_complete_failed": {
+      "message": "Could not mark cleaning as done"
+    },
+    "steam_state_unknown": {
+      "message": "Steam heater state unknown"
+    },
+    "steam_standby": {
+      "message": "Steam heater cannot be changed in standby"
+    },
+    "grind_state_unknown": {
+      "message": "Grind state unknown"
+    },
+    "grind_while_brewing": {
+      "message": "Cannot start grinding while a brew is running"
+    },
+    "grind_type_unknown": {
+      "message": "Grind target type unknown"
+    },
+    "grind_duration_unknown": {
+      "message": "Grind target duration unknown"
+    },
+    "grind_weight_unknown": {
+      "message": "Grind target weight unknown"
+    },
+    "grind_not_duration": {
+      "message": "Grind target is not set to duration"
+    },
+    "grind_not_weight": {
+      "message": "Grind target is not set to weight"
+    },
+    "grind_timeout": {
+      "message": "Timed out setting the grind target"
+    },
+    "grind_stalled": {
+      "message": "Grind target stopped moving"
+    },
+    "update_running": {
+      "message": "A firmware update is already running"
+    },
+    "update_channel_unknown": {
+      "message": "Update channel unknown"
+    },
+    "invalid_mode_option": {
+      "message": "Invalid mode option: {option}"
+    },
+    "profile_not_found": {
+      "message": "Profile not found: {option}"
+    },
+    "invalid_update_channel": {
+      "message": "Invalid update channel option: {option}"
+    },
+    "no_devices": {
+      "message": "No GaggiMate devices are configured"
+    },
+    "trim_problems": {
+      "message": "Shot history trim problems: {problems}"
+    },
+    "setup_cannot_connect": {
+      "message": "Failed to connect to GaggiMate: {error}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "current_temperature": {
+        "name": "Current Temperature"
+      },
+      "target_temperature": {
+        "name": "Target Temperature"
+      },
+      "status": {
+        "name": "Status",
+        "state_attributes": {
+          "elapsed_seconds": {
+            "name": "Elapsed Seconds"
+          }
+        }
+      },
+      "process_phase": {
+        "name": "Process Phase"
+      },
+      "mode": {
+        "name": "Mode",
+        "state_attributes": {
+          "mode_id": {
+            "name": "Mode ID"
+          }
+        }
+      },
+      "selected_profile": {
+        "name": "Selected Profile"
+      },
+      "scale_connection_status": {
+        "name": "Scale Connection"
+      },
+      "current_weight": {
+        "name": "Current Weight",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "hardware": "Hardware",
+              "bluetooth": "Bluetooth",
+              "estimation": "Estimation",
+              "inactive": "Inactive"
+            }
+          }
+        }
+      },
+      "current_pressure": {
+        "name": "Current Pressure"
+      },
+      "target_pressure": {
+        "name": "Target Pressure"
+      },
+      "pump_flow": {
+        "name": "Pump Flow"
+      },
+      "target_shot_volume": {
+        "name": "Target Shot Volume"
+      },
+      "shot_volume_progress": {
+        "name": "Shot Volume Progress"
+      },
+      "hardware_model": {
+        "name": "Hardware Model"
+      },
+      "software_display_version": {
+        "name": "Display Firmware Version"
+      },
+      "display_software_update": {
+        "name": "Display Update Available"
+      },
+      "software_controller_version": {
+        "name": "Controller Firmware Version"
+      },
+      "controller_software_update": {
+        "name": "Controller Update Available"
+      },
+      "latest_software_version": {
+        "name": "Latest Software Version"
+      },
+      "water_level": {
+        "name": "Tank Level"
+      },
+      "tof_distance": {
+        "name": "ToF Distance"
+      },
+      "warning_water": {
+        "name": "Water Tank Low",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_temperature": {
+        "name": "Temperature Not Stable",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_switch": {
+        "name": "Steam Switch Left On",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_flush": {
+        "name": "Flush Recommended",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_scale_connected": {
+        "name": "Scale Not Connected",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_scale_battery": {
+        "name": "Scale Battery Low",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "system_state": {
+        "name": "System State",
+        "state_attributes": {
+          "message": {
+            "name": "Message"
+          },
+          "error_code": {
+            "name": "Error Code"
+          }
+        },
+        "state": {
+          "starting": "Starting",
+          "waiting": "Waiting",
+          "ready": "Ready",
+          "updating": "Updating",
+          "autotuning": "Autotuning",
+          "mismatch": "Mismatch",
+          "error": "Error"
+        }
+      },
+      "link_type": {
+        "name": "Controller Link",
+        "state": {
+          "ble": "BLE",
+          "uart": "UART",
+          "none": "None"
+        }
+      },
+      "link_rssi": {
+        "name": "Controller Link RSSI"
+      },
+      "link_latency": {
+        "name": "Controller Link Latency"
+      },
+      "link_retransmits": {
+        "name": "Controller Link Retransmits"
+      },
+      "scale_battery": {
+        "name": "Scale Battery"
+      },
+      "scale_source": {
+        "name": "Active Scale Source",
+        "state": {
+          "hardware": "Hardware",
+          "bluetooth": "Bluetooth",
+          "estimation": "Estimation",
+          "inactive": "Inactive"
+        }
+      },
+      "warning_backflush": {
+        "name": "Backflush Due",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_descaling": {
+        "name": "Descaling Due",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "heater_power": {
+        "name": "Heater Power"
+      },
+      "pump_power": {
+        "name": "Pump Power"
+      },
+      "puck_resistance": {
+        "name": "Puck Resistance"
+      },
+      "puck_flow": {
+        "name": "Puck Flow"
+      },
+      "target_flow": {
+        "name": "Target Flow"
+      },
+      "water_pumped": {
+        "name": "Water Pumped"
+      },
+      "steam_temperature": {
+        "name": "Steam Temperature"
+      },
+      "target_steam_temperature": {
+        "name": "Target Steam Temperature"
+      }
+    },
+    "binary_sensor": {
+      "brew_confirm_pending": {
+        "name": "Brew Confirmation Pending",
+        "state_attributes": {
+          "warnings": {
+            "name": "Warnings"
+          }
+        }
+      },
+      "controller_error": {
+        "name": "Controller Error"
+      },
+      "update_available": {
+        "name": "Update Available"
+      },
+      "tank_level_low": {
+        "name": "Tank Level Low"
+      },
+      "steam_boiler_low": {
+        "name": "Steam Boiler Low"
+      }
+    },
+    "button": {
+      "tare_scale": {
+        "name": "Tare Scale"
+      },
+      "flush_stop": {
+        "name": "Flush Stop"
+      },
+      "process_clear": {
+        "name": "Clear Process"
+      },
+      "brew_confirm": {
+        "name": "Confirm Brew"
+      },
+      "brew_confirm_cancel": {
+        "name": "Cancel Brew Confirmation"
+      },
+      "backflush_start": {
+        "name": "Start Backflush"
+      },
+      "backflush_complete": {
+        "name": "Mark Backflush Done"
+      },
+      "descaling_start": {
+        "name": "Start Descaling"
+      },
+      "descaling_complete": {
+        "name": "Mark Descaling Done"
+      },
+      "check_for_updates": {
+        "name": "Check for Updates"
+      },
+      "brew_start": {
+        "name": "Start Brew"
+      },
+      "brew_stop": {
+        "name": "Stop Brew"
+      },
+      "flush": {
+        "name": "Flush"
+      }
+    },
+    "event": {
+      "shot_events": {
+        "name": "Shot Events",
+        "state_attributes": {
+          "event_type": {
+            "name": "Event Type",
+            "state": {
+              "shot_saved": "Shot saved",
+              "shot_finished": "Shot finished"
+            }
+          },
+          "shot_id": {
+            "name": "Shot ID"
+          },
+          "max_pressure_bar": {
+            "name": "Max Pressure (bar)"
+          },
+          "avg_flow_ml_s": {
+            "name": "Average Flow (mL/s)"
+          }
+        }
+      },
+      "machine_events": {
+        "name": "Machine Events",
+        "state_attributes": {
+          "event_type": {
+            "name": "Event Type",
+            "state": {
+              "scale_disconnected": "Scale disconnected",
+              "autotune_result": "Autotune result",
+              "autotune_failed": "Autotune failed"
+            }
+          },
+          "name": {
+            "name": "Name"
+          },
+          "address": {
+            "name": "Address"
+          },
+          "pid": {
+            "name": "PID"
+          }
+        }
+      }
+    },
+    "number": {
+      "target_temperature_setpoint": {
+        "name": "Target Temperature Setpoint"
+      },
+      "grind_target_duration": {
+        "name": "Grind Target Duration"
+      },
+      "grind_target_weight": {
+        "name": "Grind Target Weight"
+      }
+    },
+    "select": {
+      "update_channel": {
+        "name": "Update Channel"
+      },
+      "mode_select": {
+        "name": "Mode"
+      },
+      "profile_select": {
+        "name": "Profile"
+      }
+    },
+    "switch": {
+      "steam_heater": {
+        "name": "Steam Heater"
+      },
+      "grind": {
+        "name": "Grind"
+      },
+      "grind_by_weight": {
+        "name": "Grind By Weight"
+      },
+      "power": {
+        "name": "Machine Active"
+      }
+    },
+    "update": {
+      "display_firmware_update": {
+        "name": "Display Firmware Update"
+      },
+      "controller_firmware_update": {
+        "name": "Controller Firmware Update"
+      },
+      "firmware_update": {
+        "name": "Display and Controller Firmware Update"
       }
     }
   }

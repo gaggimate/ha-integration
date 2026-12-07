@@ -23,6 +23,8 @@ class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
     """Base class for GaggiMate entities."""
 
     _attr_has_entity_name = True
+    # English name of hand-written entities (description-based ones use description.name)
+    _english_name: str | None = None
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the entity."""
@@ -40,6 +42,13 @@ class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
             "model": "GaggiMate",
             "configuration_url": f"http://{self.coordinator.host}:{self.coordinator.port}",
         }
+
+    @property
+    def suggested_object_id(self) -> str | None:
+        """Return the English name so entity IDs do not depend on the system language."""
+        description = getattr(self, "entity_description", None)
+        name = self._english_name or getattr(description, "name", None)
+        return name if isinstance(name, str) else None
 
     @property
     def available(self) -> bool:

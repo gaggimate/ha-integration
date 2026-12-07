@@ -1,32 +1,38 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Konfigurer GaggiMate",
-        "description": "Indtast forbindelsesoplysninger til din GaggiMate enhed",
+        "description": "Indtast forbindelsesoplysninger til din GaggiMate enhed.",
         "data": {
           "host": "Vært (IP eller værtsnavn)",
           "port": "Port"
         }
+      },
+      "discovery_confirm": {
+        "title": "GaggiMate fundet",
+        "description": "En GaggiMate enhed blev fundet på {name}. Vil du tilføje den?"
       }
     },
     "error": {
-      "cannot_connect": "Kunne ikke oprette forbindelse til enheden. Kontroler venligst værten og porten",
+      "cannot_connect": "Kunne ikke oprette forbindelse til enheden. Kontrollér venligst værten og porten.",
       "unknown": "Der opstod en uventet fejl."
     },
     "abort": {
-      "already_configured": "Denne enhed er allerede konfigureret."
+      "already_configured": "Denne enhed er allerede konfigureret.",
+      "cannot_connect": "Kan ikke oprette forbindelse til den fundne enhed.",
+      "unknown": "Der opstod en uventet fejl."
     }
-  }
-  ,
+  },
   "services": {
     "trim_shot_history": {
       "name": "Trim skudhistorik",
-      "description": "Slet ældste skud så kun det angivne antal nyeste skud bliver på enheden.",
+      "description": "Slet de ældste skud, så der højst er det angivne antal tilbage på enheden. Bevarede annoterede skud tælles ikke med.",
       "fields": {
         "max_shots": {
           "name": "Maksimalt antal skud at beholde",
-          "description": "Behold dette antal nyeste skud; ældre skud fjernes.",
+          "description": "Behold dette antal nyeste skud; ældre skud fjernes. Med keep_annotated bevares annoterede skud, også når de er ældre end disse skud, og de tæller ikke med i dette antal.",
           "example": "50"
         },
         "keep_annotated": {
@@ -34,6 +40,502 @@
           "description": "Undtag annoterede skud fra trimning; max_shots gælder kun for ikke-annoterede skud.",
           "example": "false"
         }
+      }
+    }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "WebSocket er ikke forbundet"
+    },
+    "send_failed": {
+      "message": "Beskeden kunne ikke sendes: {error}"
+    },
+    "response_timeout": {
+      "message": "Tidsgrænsen blev overskredet, mens der blev ventet på svar"
+    },
+    "connection_lost": {
+      "message": "Forbindelsen blev afbrudt"
+    },
+    "device_error": {
+      "message": "GaggiMate rapporterede en fejl: {error}"
+    },
+    "not_ready": {
+      "message": "GaggiMate er ikke klar (tilstand: {state}: {message})"
+    },
+    "no_status_data": {
+      "message": "Ingen statusdata tilgængelige"
+    },
+    "target_temperature_missing": {
+      "message": "Måltemperatur mangler"
+    },
+    "flush_stop_failed": {
+      "message": "Det lykkedes ikke at stoppe skylningen"
+    },
+    "cleaning_start_failed": {
+      "message": "Maskinen er optaget, eller profilen er utilgængelig"
+    },
+    "cleaning_complete_failed": {
+      "message": "Rengøringen kunne ikke markeres som udført"
+    },
+    "steam_state_unknown": {
+      "message": "Dampvarmerens tilstand er ukendt"
+    },
+    "steam_standby": {
+      "message": "Dampvarmeren kan ikke ændres i standby"
+    },
+    "grind_state_unknown": {
+      "message": "Formalingens tilstand er ukendt"
+    },
+    "grind_while_brewing": {
+      "message": "Formaling kan ikke startes, mens der brygges"
+    },
+    "grind_type_unknown": {
+      "message": "Formalingens måltype er ukendt"
+    },
+    "grind_duration_unknown": {
+      "message": "Målvarighed for formaling er ukendt"
+    },
+    "grind_weight_unknown": {
+      "message": "Målvægt for formaling er ukendt"
+    },
+    "grind_not_duration": {
+      "message": "Formalingens mål er ikke sat til tid"
+    },
+    "grind_not_weight": {
+      "message": "Formalingens mål er ikke sat til vægt"
+    },
+    "grind_timeout": {
+      "message": "Tidsgrænsen blev overskredet ved indstilling af formalingens mål"
+    },
+    "grind_stalled": {
+      "message": "Formalingens mål holdt op med at ændre sig"
+    },
+    "update_running": {
+      "message": "En firmwareopdatering kører allerede"
+    },
+    "update_channel_unknown": {
+      "message": "Opdateringskanalen er ukendt"
+    },
+    "invalid_mode_option": {
+      "message": "Ugyldig tilstand: {option}"
+    },
+    "profile_not_found": {
+      "message": "Profilen blev ikke fundet: {option}"
+    },
+    "invalid_update_channel": {
+      "message": "Ugyldig opdateringskanal: {option}"
+    },
+    "no_devices": {
+      "message": "Der er ikke konfigureret nogen GaggiMate-enheder"
+    },
+    "trim_problems": {
+      "message": "Problemer med beskæring af skudhistorik: {problems}"
+    },
+    "setup_cannot_connect": {
+      "message": "Kunne ikke forbinde til GaggiMate: {error}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "current_temperature": {
+        "name": "Nuværende temperatur"
+      },
+      "target_temperature": {
+        "name": "Måltemperatur"
+      },
+      "status": {
+        "name": "Status",
+        "state_attributes": {
+          "elapsed_seconds": {
+            "name": "Forløbne sekunder"
+          }
+        }
+      },
+      "process_phase": {
+        "name": "Procesfase"
+      },
+      "mode": {
+        "name": "Tilstand",
+        "state_attributes": {
+          "mode_id": {
+            "name": "Tilstands-ID"
+          }
+        }
+      },
+      "selected_profile": {
+        "name": "Valgt profil"
+      },
+      "scale_connection_status": {
+        "name": "Forbindelse til vægt"
+      },
+      "current_weight": {
+        "name": "Nuværende vægt",
+        "state_attributes": {
+          "source": {
+            "name": "Kilde",
+            "state": {
+              "hardware": "Hardware",
+              "bluetooth": "Bluetooth",
+              "estimation": "Estimat",
+              "inactive": "Inaktiv"
+            }
+          }
+        }
+      },
+      "current_pressure": {
+        "name": "Nuværende tryk"
+      },
+      "target_pressure": {
+        "name": "Måltryk"
+      },
+      "pump_flow": {
+        "name": "Pumpeflow"
+      },
+      "target_shot_volume": {
+        "name": "Målvolumen for skud"
+      },
+      "shot_volume_progress": {
+        "name": "Fremdrift for skudvolumen"
+      },
+      "hardware_model": {
+        "name": "Hardwaremodel"
+      },
+      "software_display_version": {
+        "name": "Firmwareversion for skærm"
+      },
+      "display_software_update": {
+        "name": "Skærmopdatering tilgængelig"
+      },
+      "software_controller_version": {
+        "name": "Firmwareversion for controller"
+      },
+      "controller_software_update": {
+        "name": "Controlleropdatering tilgængelig"
+      },
+      "latest_software_version": {
+        "name": "Seneste softwareversion"
+      },
+      "water_level": {
+        "name": "Vandstand"
+      },
+      "tof_distance": {
+        "name": "ToF-afstand"
+      },
+      "warning_water": {
+        "name": "Vandtank næsten tom",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_temperature": {
+        "name": "Temperatur ikke stabil",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_switch": {
+        "name": "Dampkontakt efterladt tændt",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_flush": {
+        "name": "Skylning anbefales",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_scale_connected": {
+        "name": "Vægt ikke forbundet",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_scale_battery": {
+        "name": "Lavt batteri i vægt",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "system_state": {
+        "name": "Systemtilstand",
+        "state_attributes": {
+          "message": {
+            "name": "Besked"
+          },
+          "error_code": {
+            "name": "Fejlkode"
+          }
+        },
+        "state": {
+          "starting": "Starter",
+          "waiting": "Venter",
+          "ready": "Klar",
+          "updating": "Opdaterer",
+          "autotuning": "Autotuning",
+          "mismatch": "Uoverensstemmelse",
+          "error": "Fejl"
+        }
+      },
+      "link_type": {
+        "name": "Controllerforbindelse",
+        "state": {
+          "ble": "BLE",
+          "uart": "UART",
+          "none": "Ingen"
+        }
+      },
+      "link_rssi": {
+        "name": "Controllerforbindelse RSSI"
+      },
+      "link_latency": {
+        "name": "Latenstid på controllerforbindelse"
+      },
+      "link_retransmits": {
+        "name": "Gensendelser på controllerforbindelse"
+      },
+      "scale_battery": {
+        "name": "Vægtens batteri"
+      },
+      "scale_source": {
+        "name": "Aktiv vægtkilde",
+        "state": {
+          "hardware": "Hardware",
+          "bluetooth": "Bluetooth",
+          "estimation": "Estimat",
+          "inactive": "Inaktiv"
+        }
+      },
+      "warning_backflush": {
+        "name": "Backflush påkrævet",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "warning_descaling": {
+        "name": "Afkalkning påkrævet",
+        "state_attributes": {
+          "severity": {
+            "name": "Alvorlighed"
+          },
+          "severity_level": {
+            "name": "Alvorlighedsniveau"
+          }
+        }
+      },
+      "heater_power": {
+        "name": "Varmeeffekt"
+      },
+      "pump_power": {
+        "name": "Pumpeeffekt"
+      },
+      "puck_resistance": {
+        "name": "Puck-modstand"
+      },
+      "puck_flow": {
+        "name": "Flow gennem puck"
+      },
+      "target_flow": {
+        "name": "Målflow"
+      },
+      "water_pumped": {
+        "name": "Pumpet vand"
+      },
+      "steam_temperature": {
+        "name": "Damptemperatur"
+      },
+      "target_steam_temperature": {
+        "name": "Måltemperatur for damp"
+      }
+    },
+    "binary_sensor": {
+      "brew_confirm_pending": {
+        "name": "Afventer bekræftelse af brygning",
+        "state_attributes": {
+          "warnings": {
+            "name": "Advarsler"
+          }
+        }
+      },
+      "controller_error": {
+        "name": "Controllerfejl"
+      },
+      "update_available": {
+        "name": "Opdatering tilgængelig"
+      },
+      "tank_level_low": {
+        "name": "Lav vandstand i tank"
+      },
+      "steam_boiler_low": {
+        "name": "Lav vandstand i dampkedel"
+      }
+    },
+    "button": {
+      "tare_scale": {
+        "name": "Tarér vægt"
+      },
+      "flush_stop": {
+        "name": "Stop skylning"
+      },
+      "process_clear": {
+        "name": "Ryd proces"
+      },
+      "brew_confirm": {
+        "name": "Bekræft brygning"
+      },
+      "brew_confirm_cancel": {
+        "name": "Annuller bekræftelse af brygning"
+      },
+      "backflush_start": {
+        "name": "Start backflush"
+      },
+      "backflush_complete": {
+        "name": "Markér backflush som udført"
+      },
+      "descaling_start": {
+        "name": "Start afkalkning"
+      },
+      "descaling_complete": {
+        "name": "Markér afkalkning som udført"
+      },
+      "check_for_updates": {
+        "name": "Søg efter opdateringer"
+      },
+      "brew_start": {
+        "name": "Start brygning"
+      },
+      "brew_stop": {
+        "name": "Stop brygning"
+      },
+      "flush": {
+        "name": "Skyl"
+      }
+    },
+    "event": {
+      "shot_events": {
+        "name": "Skudhændelser",
+        "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "shot_saved": "Skud gemt",
+              "shot_finished": "Skud afsluttet"
+            }
+          },
+          "shot_id": {
+            "name": "Skud-ID"
+          },
+          "max_pressure_bar": {
+            "name": "Maks. tryk (bar)"
+          },
+          "avg_flow_ml_s": {
+            "name": "Gennemsnitlig flow (mL/s)"
+          }
+        }
+      },
+      "machine_events": {
+        "name": "Maskinhændelser",
+        "state_attributes": {
+          "event_type": {
+            "name": "Hændelsestype",
+            "state": {
+              "scale_disconnected": "Vægt frakoblet",
+              "autotune_result": "Autotuning-resultat",
+              "autotune_failed": "Autotuning fejlede"
+            }
+          },
+          "name": {
+            "name": "Navn"
+          },
+          "address": {
+            "name": "Adresse"
+          },
+          "pid": {
+            "name": "PID"
+          }
+        }
+      }
+    },
+    "number": {
+      "target_temperature_setpoint": {
+        "name": "Indstillet måltemperatur"
+      },
+      "grind_target_duration": {
+        "name": "Målvarighed for formaling"
+      },
+      "grind_target_weight": {
+        "name": "Målvægt for formaling"
+      }
+    },
+    "select": {
+      "update_channel": {
+        "name": "Opdateringskanal"
+      },
+      "mode_select": {
+        "name": "Tilstand"
+      },
+      "profile_select": {
+        "name": "Profil"
+      }
+    },
+    "switch": {
+      "steam_heater": {
+        "name": "Dampvarmer"
+      },
+      "grind": {
+        "name": "Formaling"
+      },
+      "grind_by_weight": {
+        "name": "Formal efter vægt"
+      },
+      "power": {
+        "name": "Maskine aktiv"
+      }
+    },
+    "update": {
+      "display_firmware_update": {
+        "name": "Firmwareopdatering til skærm"
+      },
+      "controller_firmware_update": {
+        "name": "Firmwareopdatering til controller"
+      },
+      "firmware_update": {
+        "name": "Firmwareopdatering til skærm og controller"
       }
     }
   }

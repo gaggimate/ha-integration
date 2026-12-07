@@ -425,8 +425,10 @@ async def test_two_entries_one_failing_other_still_trimmed(
 
 
 async def test_no_coordinators_raises() -> None:
-    with pytest.raises(HomeAssistantError, match="No GaggiMate"):
+    with pytest.raises(HomeAssistantError) as exc:
         await async_trim_shot_history([], 5, False)
+    assert exc.value.translation_domain == "gaggimate"
+    assert exc.value.translation_key == "no_devices"
 
 
 async def test_invalid_max_shots_rejected(

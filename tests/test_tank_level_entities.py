@@ -7,7 +7,7 @@ not the implementation:
   ``tlo`` is False, off when ``tlo`` is True, unknown when ``tlo`` is null. Add-only.
 * Steam Boiler Low (problem): created only when ``hsl`` is True and ``sbl`` is not null. On when
   ``sbl`` is True, off when ``sbl`` is False, unknown when null. Add-only.
-* The existing ``Tank level``, ``ToF Distance`` and ``Water Tank Low`` sensors are unaffected.
+* The existing ``Tank Level``, ``ToF Distance`` and ``Water Tank Low`` sensors are unaffected.
 
 Frames: the synthetic fixtures ``single_boiler_tof``, ``tank_switch`` and ``steam_level`` (tests/fixtures/frames),
 the unchanged ``tof_tank`` fixture (htl true, tlo null) and ``dual_boiler_idle``, or inline edits of them.
@@ -170,7 +170,7 @@ async def test_tank_level_low_absent(
 async def test_single_boiler_tof_keeps_existing_tank_sensors(
     hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
 ) -> None:
-    """On a ToF single boiler the Tank level, ToF Distance and Water Tank Low sensors are unchanged."""
+    """On a ToF single boiler the Tank Level, ToF Distance and Water Tank Low sensors are unchanged."""
     _use_frames(fake_gaggimate, "single_boiler_tof")
     await setup_integration()
 
@@ -399,7 +399,7 @@ async def test_steam_boiler_low_gate_is_hsl_not_db(
 async def test_tank_switch_does_not_change_existing_tank_sensors(
     hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
 ) -> None:
-    """tlo drives only Tank Level Low; the Tank level, ToF Distance and Water Tank Low sensors stay as they were."""
+    """tlo drives only Tank Level Low; the Tank Level, ToF Distance and Water Tank Low sensors stay as they were."""
     _use_frames(fake_gaggimate, "tank_switch")
     coordinator = await setup_integration()
 
