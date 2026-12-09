@@ -25,6 +25,20 @@
   }
   ,
   "services": {
+    "get_shot_details": {
+      "name": "Get shot details",
+      "description": "Return a saved shot's summary and annotations. Defaults to the latest shot.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "GaggiMate device to read. Required when more than one device is loaded."
+        },
+        "shot_id": {
+          "name": "Shot ID",
+          "description": "Saved shot ID from the shot_saved event. Omit to read the latest shot."
+        }
+      }
+    },
     "trim_shot_history": {
       "name": "Trim shot history",
       "description": "Delete oldest shots so that only the specified number of most recent shots remain on the device.",
