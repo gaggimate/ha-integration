@@ -71,6 +71,7 @@ from .const import (
     MSG_TYPE_HISTORY_DELETE,
     MSG_TYPE_HISTORY_LIST,
     MSG_TYPE_HISTORY_NOTES_GET,
+    MSG_TYPE_HISTORY_NOTES_SAVE,
     WS_CONNECT_TIMEOUT,
     WS_RECONNECT_DELAYS,
     WS_REQUEST_TIMEOUT,
@@ -1029,12 +1030,24 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
 
     async def get_history_notes(self, shot_id: int | str) -> dict[str, Any]:
         response = await self._request({"tp": MSG_TYPE_HISTORY_NOTES_GET, "id": str(int(shot_id))})
+        if "notes" not in response:
+            raise UpdateFailed("Missing notes in response")
         notes = response.get("notes")
         if notes is None:
             return {}
         if not isinstance(notes, dict):
             raise UpdateFailed("Invalid notes format")
         return notes
+
+    async def save_history_notes(self, shot_id: int | str, notes: dict[str, Any]) -> None:
+        """Save annotations and verify persistence; firmware can acknowledge failed writes."""
+        response = await self._request(
+            {"tp": MSG_TYPE_HISTORY_NOTES_SAVE, "id": str(int(shot_id)), "notes": notes}
+        )
+        if response.get("msg") != "Ok":
+            raise UpdateFailed("Shot notes save was not acknowledged")
+        if await self.get_history_notes(shot_id) != notes:
+            raise UpdateFailed("Shot notes could not be verified after saving")
 
     @property
     def profiles(self) -> dict[str, str]:

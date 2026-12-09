@@ -28,7 +28,7 @@ FLAG_COMPLETED = 0x01
 FLAG_DELETED = 0x02
 FLAG_HAS_NOTES = 0x04
 
-_ANNOTATION_FIELDS = ("rating", "beanType", "grindSetting", "notes")
+_ANNOTATION_FIELDS = ("rating", "beanType", "grindSetting", "balanceTaste", "notes")
 
 
 class ShotIndexError(HomeAssistantError):
@@ -144,6 +144,17 @@ async def async_get_shot_details(
         "rating": notes.get("rating", shot.get("rating", 0)),
         "notes": notes,
     }
+
+
+async def async_set_shot_taste(
+    coordinator: GaggiMateCoordinator, shot_id: int, taste: str
+) -> None:
+    """Update an existing shot's taste while preserving its current annotations."""
+    shot = await async_get_shot_details(coordinator, shot_id)
+    notes = {**shot["notes"], "balanceTaste": taste}
+    # Saving notes also updates the index rating, even when no rating was supplied.
+    notes.setdefault("rating", shot["rating"])
+    await coordinator.save_history_notes(shot_id, notes)
 
 
 async def _select_candidates(
