@@ -382,7 +382,7 @@ Use `response_variable` to receive a dictionary with a `shot` key containing:
 `weight_g` (final beverage weight), `avg_temperature_c`, `max_pressure_bar`,
 `avg_flow_ml_s`, `rating` (0 = unrated, 1-5 stars), and `notes`.
 `notes` is the firmware's annotation dictionary, including fields such as
-`beanType`, `grindSetting`, `doseIn`, `doseOut`, and `notes` when present.
+`beanType`, `grindSetting`, `doseIn`, `doseOut`, `balanceTaste`, and `notes` when present.
 The current notes rating takes precedence over the index rating.
 Aggregates not recorded by older firmware are `null`, not zero.
 
@@ -426,10 +426,54 @@ mode: queued
 The example sends a prompt only. Collecting replies and storing ratings/categories
 is left to your automation; this integration action only retrieves shot details.
 
+For a manual end-to-end test, use [`examples/shot_rating_test.yaml`](examples/shot_rating_test.yaml):
+
+1. In Home Assistant, open **Settings > Automations & scenes > Scripts**, create a
+   new script, and paste the file's contents into **Edit in YAML**.
+2. Replace `notify.mobile_app_your_phone` with your Companion app notification action.
+   Use the `notify.mobile_app_...` action, not `notify.send_message`; interactive
+   buttons require the Companion app's nested notification data.
+   With multiple GaggiMate devices, add the same `device_id` under both the details
+   and taste-saving actions' `data`.
+3. Save and run the script while the machine is online and has a saved shot.
+4. Expand the phone notification and select **Bitter**, **Normal**, or **Sour**.
+   The script saves the selection to GaggiMate's **Balance / Taste** field, then
+   displays confirmation in a persistent notification. **Normal** saves as **Balanced**.
+
+The script reads the latest shot, so no new brew is needed to test it. It saves
+feedback to that original shot ID, even if another shot is pulled while waiting.
+If no reply arrives within five minutes, it displays a timeout notification and
+does not save anything. Restarting Home Assistant cancels a pending test.
+
+### `gaggimate.set_shot_taste`
+
+Saves a shot's **Balance / Taste** selection using the firmware's existing shot
+annotation API. This does not change the star rating or the free-text notes.
+
+| Field | Description |
+| --- | --- |
+| `device_id` | GaggiMate device registry ID. Optional with one loaded device; required with multiple devices. |
+| `shot_id` | Required positive integer ID of the saved shot to update. No implicit latest-shot fallback. |
+| `taste` | Required: `bitter`, `balanced`, or `sour`. A phone button labeled Normal should send `balanced`. |
+
+```yaml
+action: gaggimate.set_shot_taste
+data:
+  shot_id: 42
+  taste: balanced
+```
+
+The action checks that the shot exists and re-reads its current annotations before
+changing only `balanceTaste`, preserving other fields, including beans, grind,
+doses, notes, and rating. It reads the notes back after saving to verify persistence.
+A missing shot, failed read/write, or verification mismatch raises an error rather
+than reporting success. The firmware replaces the whole annotation document, so
+avoid simultaneously editing the same shot in the web UI while saving from HA.
+
 ### `gaggimate.trim_shot_history`
 
 Deletes the oldest shot logs on each connected GaggiMate so that no more than `max_shots` shots remain.
-When `keep_annotated: true` is set, shots with notes, ratings, bean type, or grind settings are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
+When `keep_annotated: true` is set, shots with notes, ratings, bean type, grind settings, or a Balance / Taste selection are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
 
 **Firmware requirement:** the service reads the shot index from `http://<host>:<port>/api/history/index.bin` (the same file the web UI uses). Firmware that answers 404 for that file gets the old websocket shot list instead. If the index cannot be read or has an unknown format/version, the service fails with an error and deletes nothing on that device (other devices are still trimmed). With `keep_annotated`, every shot is checked individually for notes (one request per shot), because the index flags are not reliable; shots that cannot be checked are kept and reported as an error. Shots are deleted one by one; if any device cannot be read or any deletion fails, the service reports an error after processing all devices.
 
