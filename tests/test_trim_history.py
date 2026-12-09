@@ -1,4 +1,4 @@
-"""Step 3 tests: shot index parsing and the trim_shot_history service."""
+"""Shot index parsing, shot details, and the trim_shot_history service."""
 from __future__ import annotations
 
 import struct
@@ -7,6 +7,7 @@ import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.gaggimate.const import DOMAIN, HISTORY_INDEX_MAX_BYTES
@@ -437,3 +438,140 @@ async def test_invalid_max_shots_rejected(
     with pytest.raises(Exception):
         await _trim(hass, 0)
     assert _deleted_ids(fake_gaggimate) == []
+
+
+# -- shot details ----------------------------------------------------------------------
+
+
+async def _details(hass: HomeAssistant, **data):
+    return await hass.services.async_call(
+        DOMAIN, "get_shot_details", data, blocking=True, return_response=True
+    )
+
+
+async def test_shot_details_summary_and_notes(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([
+        build_entry(7, 1770000000, duration=28500, volume=365, rating=2,
+                    profile_id="espresso", profile_name="Caf\u00e9", avg_temp=934,
+                    max_pressure=91, avg_flow=145),
+        build_entry(8, 1770000100),
+    ])
+    notes = {"rating": 4, "beanType": "Blend", "grindSetting": "12", "notes": "Balanced", "doseIn": "18"}
+    fake_gaggimate.notes["7"] = notes
+    assert await _details(hass, shot_id="7") == {
+        "shot": {
+            "id": 7, "timestamp": 1770000000, "duration_ms": 28500,
+            "profile_id": "espresso", "profile_name": "Caf\u00e9", "weight_g": 36.5,
+            "avg_temperature_c": 93.4, "max_pressure_bar": 9.1, "avg_flow_ml_s": 1.45,
+            "rating": 4, "notes": notes,
+        }
+    }
+    assert fake_gaggimate.requests_of("req:history:notes:get")[-1]["id"] == "7"
+    assert _deleted_ids(fake_gaggimate) == []
+
+
+async def test_latest_shot_details_ordering_and_missing_aggregates(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([
+        build_entry(6, 200, rating=3, avg_temp=0, max_pressure=0, avg_flow=0),
+        build_entry(5, 200),
+        build_entry(99, 1),
+        build_entry(7, 300, flags=FLAG_DELETED),
+    ])
+    result = await _details(hass)
+    assert result["shot"]["id"] == 6
+    assert result["shot"]["rating"] == 3
+    assert result["shot"]["notes"] == {}
+    assert result["shot"]["avg_temperature_c"] is None
+    assert result["shot"]["max_pressure_bar"] is None
+    assert result["shot"]["avg_flow_ml_s"] is None
+
+
+async def test_shot_details_legacy_index_fallback(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.legacy_history = [{"id": "7", "timestamp": 100, "duration": 25000}]
+    fake_gaggimate.notes["7"] = {"rating": 5, "notes": "Sweet"}
+    result = await _details(hass, shot_id=7)
+    assert result["shot"]["id"] == "7"
+    assert result["shot"]["duration_ms"] == 25000
+    assert result["shot"]["rating"] == 5
+    assert result["shot"]["notes"]["notes"] == "Sweet"
+    assert result["shot"]["weight_g"] is None
+    assert len(fake_gaggimate.requests_of("req:history:list")) == 1
+
+
+@pytest.mark.parametrize("shot_id", [None, 42])
+async def test_shot_details_not_found(
+    shot_id: int | None, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index(
+        [] if shot_id is None else [build_entry(1, 100), build_entry(42, 200, flags=FLAG_DELETED)]
+    )
+    with pytest.raises(HomeAssistantError, match="(?i)(no shots|not found)"):
+        await _details(hass, **({} if shot_id is None else {"shot_id": shot_id}))
+    assert fake_gaggimate.requests_of("req:history:notes:get") == []
+
+
+@pytest.mark.parametrize("failure", ["index", "notes", "disconnected"])
+async def test_shot_details_read_failures_propagate(
+    failure: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    coordinator = await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    if failure == "index":
+        fake_gaggimate.index_status = 503
+    elif failure == "notes":
+        fake_gaggimate.notes_errors["1"] = "Notes unavailable"
+    else:
+        await coordinator.async_shutdown()
+    with pytest.raises(HomeAssistantError):
+        await _details(hass, shot_id=1)
+
+
+async def test_shot_details_device_selection_and_service_lifecycle(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry,
+    fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    registry = dr.async_get(hass)
+    device = dr.async_entries_for_config_entry(registry, mock_config_entry.entry_id)[0]
+    assert (await _details(hass, device_id=device.id))["shot"]["id"] == 1
+    with pytest.raises(HomeAssistantError, match="Select exactly one"):
+        await _details(hass, device_id="unknown")
+
+    second = FakeGaggiMate()
+    await second.start()
+    entry2 = MockConfigEntry(
+        domain=DOMAIN, title="Second", unique_id="second",
+        data={CONF_HOST: second.host, CONF_PORT: second.port},
+    )
+    try:
+        entry2.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry2.entry_id)
+        await wait_until(lambda: hass.data[DOMAIN][entry2.entry_id].available)
+        second.index_bin = build_index([build_entry(2, 200)])
+        device2 = registry.async_get_or_create(
+            config_entry_id=entry2.entry_id, identifiers={(DOMAIN, "second")}
+        )
+        with pytest.raises(HomeAssistantError, match="Select exactly one"):
+            await _details(hass)
+        assert (await _details(hass, device_id=device2.id))["shot"]["id"] == 2
+        await hass.config_entries.async_unload(mock_config_entry.entry_id)
+        assert hass.services.has_service(DOMAIN, "get_shot_details")
+        # The global service must not retain the first entry's coordinator.
+        assert (await _details(hass))["shot"]["id"] == 2
+    finally:
+        await hass.config_entries.async_unload(entry2.entry_id)
+        await second.stop()
+    assert not hass.services.has_service(DOMAIN, "get_shot_details")
