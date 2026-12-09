@@ -1,4 +1,4 @@
-"""Shot history helpers: binary index parsing and the trim_shot_history logic."""
+"""Shot history helpers: binary index parsing, details, and trimming."""
 from __future__ import annotations
 
 import asyncio
@@ -63,14 +63,14 @@ def parse_shot_index(data: bytes) -> list[dict[str, Any]]:
             shot_id,
             timestamp,
             duration,
-            _volume,
+            volume,
             rating,
             flags,
-            _profile_id,
-            _profile_name,
-            _avg_temp,
-            _max_pressure,
-            _avg_flow,
+            profile_id,
+            profile_name,
+            avg_temp,
+            max_pressure,
+            avg_flow,
         ) = struct.unpack_from(INDEX_ENTRY_FMT, data, INDEX_HEADER_SIZE + i * INDEX_ENTRY_SIZE)
         if flags & FLAG_DELETED:
             entries.pop(shot_id, None)
@@ -81,6 +81,12 @@ def parse_shot_index(data: bytes) -> list[dict[str, Any]]:
             "duration": duration,
             "rating": rating,
             "flags": flags,
+            "profile_id": profile_id.split(b"\0", 1)[0].decode("utf-8", errors="replace"),
+            "profile_name": profile_name.split(b"\0", 1)[0].decode("utf-8", errors="replace"),
+            "weight_g": volume / 10,
+            "avg_temperature_c": avg_temp / 10 if avg_temp else None,
+            "max_pressure_bar": max_pressure / 10 if max_pressure else None,
+            "avg_flow_ml_s": avg_flow / 100 if avg_flow else None,
             # Informational only: the firmware sets the notes flag unreliably (e.g. not for
             # notes without a rating), so annotation is always decided via notes:get
             "maybe_annotated": bool(flags & FLAG_HAS_NOTES) or rating > 0,
@@ -108,6 +114,36 @@ def _has_annotation(notes: Any) -> bool:
             continue
         return True
     return False
+
+
+async def async_get_shot_details(
+    coordinator: GaggiMateCoordinator, shot_id: int | None = None
+) -> dict[str, Any]:
+    """Read one shot's summary and annotations without downloading its sample log."""
+    history = await coordinator.async_fetch_history_index()
+    if shot_id is None:
+        if not history:
+            raise HomeAssistantError("No shots found on the GaggiMate device")
+        shot = max(history, key=_sort_key)
+    else:
+        shot = next((item for item in history if str(item.get("id")) == str(shot_id)), None)
+        if shot is None:
+            raise HomeAssistantError(f"Shot {shot_id} not found on the GaggiMate device")
+
+    notes = await coordinator.get_history_notes(shot["id"])
+    return {
+        "id": shot["id"],
+        "timestamp": shot.get("timestamp"),
+        "duration_ms": shot.get("duration"),
+        "profile_id": shot.get("profile_id"),
+        "profile_name": shot.get("profile_name"),
+        "weight_g": shot.get("weight_g"),
+        "avg_temperature_c": shot.get("avg_temperature_c"),
+        "max_pressure_bar": shot.get("max_pressure_bar"),
+        "avg_flow_ml_s": shot.get("avg_flow_ml_s"),
+        "rating": notes.get("rating", shot.get("rating", 0)),
+        "notes": notes,
+    }
 
 
 async def _select_candidates(
