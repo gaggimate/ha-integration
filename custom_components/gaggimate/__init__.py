@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any
 
 import voluptuous as vol
@@ -20,11 +21,13 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
     SERVICE_GET_SHOT_DETAILS,
+    SERVICE_SET_SHOT_NOTES,
     SERVICE_SET_SHOT_TASTE,
     SERVICE_TRIM_SHOT_HISTORY,
+    SHOT_NOTE_FIELDS,
 )
 from .coordinator import GaggiMateCoordinator
-from .history import async_get_shot_details, async_set_shot_taste, async_trim_shot_history
+from .history import async_get_shot_details, async_set_shot_notes, async_set_shot_taste, async_trim_shot_history
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +50,38 @@ SERVICE_SET_SHOT_TASTE_SCHEMA = SERVICE_GET_SHOT_DETAILS_SCHEMA.extend(
         vol.Required(ATTR_SHOT_ID): vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFF)),
         vol.Required(ATTR_TASTE): vol.In(("bitter", "balanced", "sour")),
     }
+)
+
+
+def _shot_note_number(value: Any) -> str:
+    """Validate a numeric annotation and encode it as a firmware-compatible string."""
+    if value == "":
+        return ""
+    if isinstance(value, bool):
+        raise vol.Invalid("Expected a non-negative number or an empty string")
+    number = vol.Coerce(float)(value)
+    if not math.isfinite(number) or number < 0:
+        raise vol.Invalid("Expected a finite non-negative number or an empty string")
+    return str(number)
+
+
+SERVICE_SET_SHOT_NOTES_SCHEMA = vol.All(
+    SERVICE_GET_SHOT_DETAILS_SCHEMA.extend(
+        {
+            vol.Required(ATTR_SHOT_ID): vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFF)),
+            vol.Optional("rating"): vol.All(
+                _shot_note_number, vol.Coerce(float), vol.In(range(6)), vol.Coerce(int)
+            ),
+            vol.Optional("bean_type"): cv.string,
+            vol.Optional("dose_in"): _shot_note_number,
+            vol.Optional("dose_out"): _shot_note_number,
+            vol.Optional("ratio"): _shot_note_number,
+            vol.Optional("grind_setting"): cv.string,
+            vol.Optional(ATTR_TASTE): vol.In(("bitter", "balanced", "sour")),
+            vol.Optional("notes"): vol.All(cv.string, vol.Length(max=200)),
+        }
+    ),
+    cv.has_at_least_one_key(*SHOT_NOTE_FIELDS),
 )
 
 PLATFORMS: list[Platform] = [
@@ -119,6 +154,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         await async_set_shot_taste(coordinator, call.data[ATTR_SHOT_ID], call.data[ATTR_TASTE])
 
+    async def _async_set_shot_notes(call: ServiceCall) -> None:
+        """Update supplied shot note attributes without clearing omitted ones."""
+        coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
+        updates = {
+            firmware_key: call.data[key]
+            for key, firmware_key in SHOT_NOTE_FIELDS.items()
+            if key in call.data
+        }
+        await async_set_shot_notes(coordinator, call.data[ATTR_SHOT_ID], updates)
+
     # Register the service once globally
     if DATA_SERVICES not in hass.data:
         hass.data[DATA_SERVICES] = 0
@@ -143,6 +188,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _async_set_shot_taste,
             schema=SERVICE_SET_SHOT_TASTE_SCHEMA,
         )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_SHOT_NOTES,
+            _async_set_shot_notes,
+            schema=SERVICE_SET_SHOT_NOTES_SCHEMA,
+        )
     hass.data[DATA_SERVICES] += 1
 
     return True
@@ -161,6 +212,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass.services.async_remove(DOMAIN, SERVICE_TRIM_SHOT_HISTORY)
                 hass.services.async_remove(DOMAIN, SERVICE_GET_SHOT_DETAILS)
                 hass.services.async_remove(DOMAIN, SERVICE_SET_SHOT_TASTE)
+                hass.services.async_remove(DOMAIN, SERVICE_SET_SHOT_NOTES)
                 hass.data.pop(DATA_SERVICES, None)
 
     return unload_ok

@@ -200,6 +200,17 @@ ATTR_KEEP_ANNOTATED = "keep_annotated"
 SERVICE_TRIM_SHOT_HISTORY = "trim_shot_history"
 SERVICE_GET_SHOT_DETAILS = "get_shot_details"
 SERVICE_SET_SHOT_TASTE = "set_shot_taste"
+SERVICE_SET_SHOT_NOTES = "set_shot_notes"
+SHOT_NOTE_FIELDS = {
+    "rating": "rating",
+    "bean_type": "beanType",
+    "dose_in": "doseIn",
+    "dose_out": "doseOut",
+    "ratio": "ratio",
+    "grind_setting": "grindSetting",
+    "taste": "balanceTaste",
+    "notes": "notes",
+}
 ATTR_TASTE = "taste"
 ATTR_SHOT_ID = "shot_id"
 DATA_SERVICES = f"{DOMAIN}_services"
