@@ -483,7 +483,7 @@ data:
   rating: 4
   bean_type: "Single Origin"
   dose_in: 18
-  dose_out: 36
+  dose_out: 36.2
   grind_setting: "2.5"
   taste: balanced
   notes: "Sweet, balanced finish"
@@ -495,30 +495,7 @@ shot exists, re-reads current annotations, and verifies the saved document.
 Concurrent note updates through this integration are serialized per device.
 A missing shot or read/write/verification failure raises an error.
 
-### `gaggimate.set_shot_taste`
-
-Saves a shot's **Balance / Taste** selection using the firmware's existing shot
-annotation API. This does not change the star rating or the free-text notes.
-
-| Field | Description |
-| --- | --- |
-| `device_id` | GaggiMate device registry ID. Optional with one loaded device; required with multiple devices. |
-| `shot_id` | Required positive integer ID of the saved shot to update. No implicit latest-shot fallback. |
-| `taste` | Required: `bitter`, `balanced`, or `sour`. A phone button labeled Normal should send `balanced`. |
-
-```yaml
-action: gaggimate.set_shot_taste
-data:
-  shot_id: 42
-  taste: balanced
-```
-
-The action checks that the shot exists and re-reads its current annotations before
-changing only `balanceTaste`, preserving other fields, including beans, grind,
-doses, notes, and rating. It reads the notes back after saving to verify persistence.
-This action remains supported as a taste-only shortcut to `set_shot_notes`.
-A missing shot, failed read/write, or verification mismatch raises an error rather
-than reporting success. The firmware replaces the whole annotation document, so
+The firmware replaces the whole annotation document, so
 avoid simultaneously editing the same shot in the web UI while saving from HA.
 
 ### `gaggimate.trim_shot_history`
