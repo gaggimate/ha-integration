@@ -18,6 +18,37 @@ get_shot_details:
           max: 4294967295
           step: 1
           mode: box
+set_shot_taste:
+  name: Set shot taste
+  description: Save a shot's Balance / Taste selection while preserving its other annotations.
+  fields:
+    device_id:
+      name: Device
+      description: GaggiMate device to update. Required when more than one device is loaded.
+      selector:
+        device:
+          integration: gaggimate
+    shot_id:
+      name: Shot ID
+      description: Existing shot to update. Use the ID captured before asking for feedback.
+      required: true
+      example: 42
+      selector:
+        number:
+          min: 1
+          max: 4294967295
+          step: 1
+          mode: box
+    taste:
+      name: Taste
+      description: Balance / Taste value to save. Normal on the phone corresponds to balanced.
+      required: true
+      selector:
+        select:
+          options:
+            - bitter
+            - balanced
+            - sour
 trim_shot_history:
   name: Trim shot history
   description: Delete oldest shots so that at most the specified number remain on the device.
