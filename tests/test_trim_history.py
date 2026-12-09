@@ -1,6 +1,7 @@
 """Shot index parsing, shot details, and the trim_shot_history service."""
 from __future__ import annotations
 
+import asyncio
 import struct
 from unittest.mock import AsyncMock, patch
 
@@ -10,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from custom_components.gaggimate.const import DOMAIN, HISTORY_INDEX_MAX_BYTES
 from custom_components.gaggimate.history import (
@@ -456,6 +458,12 @@ async def _set_taste(hass: HomeAssistant, shot_id: int, taste: str, **data) -> N
     )
 
 
+async def _set_notes(hass: HomeAssistant, shot_id: int, **data) -> None:
+    await hass.services.async_call(
+        DOMAIN, "set_shot_notes", {"shot_id": shot_id, **data}, blocking=True
+    )
+
+
 async def test_shot_details_summary_and_notes(
     hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
 ) -> None:
@@ -558,6 +566,8 @@ async def test_shot_details_device_selection_and_service_lifecycle(
         await _details(hass, device_id="unknown")
     with pytest.raises(HomeAssistantError, match="Select exactly one"):
         await _set_taste(hass, 1, "bitter", device_id="unknown")
+    with pytest.raises(HomeAssistantError, match="Select exactly one"):
+        await _set_notes(hass, 1, rating=4, device_id="unknown")
 
     second = FakeGaggiMate()
     await second.start()
@@ -577,22 +587,30 @@ async def test_shot_details_device_selection_and_service_lifecycle(
             await _details(hass)
         with pytest.raises(HomeAssistantError, match="Select exactly one"):
             await _set_taste(hass, 2, "sour")
+        with pytest.raises(HomeAssistantError, match="Select exactly one"):
+            await _set_notes(hass, 2, notes="Ambiguous device")
         assert (await _details(hass, device_id=device2.id))["shot"]["id"] == 2
         await _set_taste(hass, 2, "sour", device_id=device2.id)
+        await _set_notes(hass, 2, notes="Second machine", device_id=device2.id)
         assert second.notes["2"]["balanceTaste"] == "sour"
+        assert second.notes["2"]["notes"] == "Second machine"
         assert fake_gaggimate.requests_of("req:history:notes:save") == []
         await hass.config_entries.async_unload(mock_config_entry.entry_id)
         assert hass.services.has_service(DOMAIN, "get_shot_details")
         assert hass.services.has_service(DOMAIN, "set_shot_taste")
+        assert hass.services.has_service(DOMAIN, "set_shot_notes")
         # The global service must not retain the first entry's coordinator.
         assert (await _details(hass))["shot"]["id"] == 2
         await _set_taste(hass, 2, "balanced")
+        await _set_notes(hass, 2, rating=5)
         assert second.notes["2"]["balanceTaste"] == "balanced"
+        assert second.notes["2"]["rating"] == 5
     finally:
         await hass.config_entries.async_unload(entry2.entry_id)
         await second.stop()
     assert not hass.services.has_service(DOMAIN, "get_shot_details")
     assert not hass.services.has_service(DOMAIN, "set_shot_taste")
+    assert not hass.services.has_service(DOMAIN, "set_shot_notes")
 
 
 @pytest.mark.parametrize("taste", ["bitter", "balanced", "sour"])
@@ -629,9 +647,10 @@ async def test_set_shot_taste_preserves_index_rating_when_notes_empty(
     assert fake_gaggimate.notes["1"] == {"balanceTaste": "balanced", "rating": 4}
 
 
+@pytest.mark.parametrize("service", ["set_shot_taste", "set_shot_notes"])
 @pytest.mark.parametrize("failure", ["index", "missing", "notes", "save", "discarded"])
 async def test_set_shot_taste_failures_are_reported(
-    failure: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    service: str, failure: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
     setup_integration: SetupIntegration,
 ) -> None:
     await setup_integration()
@@ -648,7 +667,9 @@ async def test_set_shot_taste_failures_are_reported(
     else:
         fake_gaggimate.notes_save_discard = True
     with pytest.raises(HomeAssistantError):
-        await _set_taste(hass, 1, "bitter")
+        await hass.services.async_call(
+            DOMAIN, service, {"shot_id": 1, "taste": "bitter"}, blocking=True
+        )
     assert fake_gaggimate.notes["1"] == {"notes": "Keep me", "rating": 3}
     assert len(fake_gaggimate.requests_of("req:history:notes:save")) == (
         1 if failure in ("save", "discarded") else 0
@@ -675,5 +696,126 @@ async def test_trim_preserves_taste_only_annotations(
     await setup_integration()
     fake_gaggimate.index_bin = build_index(_entries(3))
     fake_gaggimate.notes["1"] = {"balanceTaste": taste}
+    await _trim(hass, 1, True)
+    assert _deleted_ids(fake_gaggimate) == ["2"]
+
+
+async def test_set_shot_notes_all_attributes(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    await _set_notes(
+        hass, 1, rating=5, bean_type="Blend", dose_in=18, dose_out="36",
+        ratio="2.1", grind_setting="2.5", taste="balanced", notes="x" * 200,
+    )
+    expected = {
+        "rating": 5, "beanType": "Blend", "doseIn": "18.0", "doseOut": "36.0",
+        "ratio": "2.1", "grindSetting": "2.5", "balanceTaste": "balanced", "notes": "x" * 200,
+    }
+    assert fake_gaggimate.notes["1"] == expected
+    assert (await _details(hass, shot_id=1))["shot"]["notes"] == expected
+
+
+async def test_set_shot_notes_partial_updates_and_clearing(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100, rating=4)])
+    original = {
+        "rating": 4, "beanType": "Blend", "doseIn": "18", "doseOut": "36",
+        "ratio": "2.10", "grindSetting": "12", "balanceTaste": "sour",
+        "notes": "Old notes", "futureField": {"keep": True},
+    }
+    fake_gaggimate.notes["1"] = original.copy()
+    await _set_notes(hass, 1, notes="Replacement, not appended")
+    assert fake_gaggimate.notes["1"] == {**original, "notes": "Replacement, not appended"}
+    await _set_notes(
+        hass, 1, rating=0, bean_type="", dose_in="", dose_out="", ratio="", grind_setting="", notes=""
+    )
+    assert fake_gaggimate.notes["1"] == {
+        "rating": 0, "beanType": "", "doseIn": "", "doseOut": "", "ratio": "",
+        "grindSetting": "", "balanceTaste": "sour", "notes": "", "futureField": {"keep": True},
+    }
+
+
+@pytest.mark.parametrize(
+    "updates,expected",
+    [
+        ({"dose_in": 20}, "1.80"),
+        ({"dose_out": 40}, "2.22"),
+        ({"dose_in": 1, "dose_out": 2.345}, "2.35"),
+        ({"dose_in": ""}, ""),
+        ({"dose_in": 0}, ""),
+        ({"dose_in": 20, "ratio": ""}, ""),
+    ],
+)
+async def test_set_shot_notes_ratio_calculation(
+    updates: dict, expected: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    fake_gaggimate.notes["1"] = {"doseIn": "18", "doseOut": "36", "ratio": "2.00"}
+    await _set_notes(hass, 1, **updates)
+    assert fake_gaggimate.notes["1"]["ratio"] == expected
+
+
+async def test_set_shot_notes_missing_or_invalid_existing_dose(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    await _set_notes(hass, 1, dose_in=18)
+    assert fake_gaggimate.notes["1"]["ratio"] == ""
+    fake_gaggimate.notes["1"]["doseOut"] = "invalid"
+    previous_writes = len(fake_gaggimate.requests_of("req:history:notes:save"))
+    with pytest.raises(HomeAssistantError, match="Cannot calculate shot ratio"):
+        await _set_notes(hass, 1, dose_in=20)
+    assert len(fake_gaggimate.requests_of("req:history:notes:save")) == previous_writes
+    await _set_notes(hass, 1, dose_in=20, ratio=1.8)
+    assert fake_gaggimate.notes["1"]["ratio"] == "1.8"
+    await _set_notes(hass, 1, dose_out=40)
+    assert fake_gaggimate.notes["1"]["ratio"] == "2.00"
+
+
+async def test_concurrent_shot_note_updates_preserve_each_other(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    await asyncio.gather(
+        _set_notes(hass, 1, rating=4, notes="Keep this"),
+        _set_taste(hass, 1, "sour"),
+    )
+    assert fake_gaggimate.notes["1"] == {"rating": 4, "notes": "Keep this", "balanceTaste": "sour"}
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {}, {"rating": 6}, {"rating": 1.5}, {"rating": True}, {"dose_in": -1},
+        {"dose_out": "nan"}, {"ratio": "inf"}, {"notes": "x" * 201}, {"unknown": "value"},
+    ],
+)
+async def test_invalid_shot_note_updates_do_not_write(
+    updates: dict, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    with pytest.raises(vol.Invalid):
+        await _set_notes(hass, 1, **updates)
+    assert fake_gaggimate.index_requests == 0
+    assert fake_gaggimate.requests_of("req:history:notes:save") == []
+
+
+@pytest.mark.parametrize("field", ["doseIn", "doseOut", "ratio"])
+async def test_trim_preserves_dose_and_ratio_annotations(
+    field: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index(_entries(3))
+    fake_gaggimate.notes["1"] = {field: "2"}
     await _trim(hass, 1, True)
     assert _deleted_ids(fake_gaggimate) == ["2"]
