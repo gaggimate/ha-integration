@@ -77,29 +77,11 @@
         },
         "taste": {
           "name": "Balance / Taste",
-          "description": "Balance / Taste value to save. Normal on the phone corresponds to balanced."
+          "description": "Balance / Taste value to save."
         },
         "notes": {
           "name": "Notes",
           "description": "Free-text notes, up to 200 characters. Replaces existing text; an empty string clears it."
-        }
-      }
-    },
-    "set_shot_taste": {
-      "name": "Set shot taste",
-      "description": "Save a shot's Balance / Taste selection while preserving its other annotations.",
-      "fields": {
-        "device_id": {
-          "name": "Device",
-          "description": "GaggiMate device to update. Required when more than one device is loaded."
-        },
-        "shot_id": {
-          "name": "Shot ID",
-          "description": "Existing shot to update. Use the ID captured before asking for feedback."
-        },
-        "taste": {
-          "name": "Taste",
-          "description": "Balance / Taste value to save. Normal on the phone corresponds to balanced."
         }
       }
     },

@@ -22,12 +22,11 @@ from .const import (
     DOMAIN,
     SERVICE_GET_SHOT_DETAILS,
     SERVICE_SET_SHOT_NOTES,
-    SERVICE_SET_SHOT_TASTE,
     SERVICE_TRIM_SHOT_HISTORY,
     SHOT_NOTE_FIELDS,
 )
 from .coordinator import GaggiMateCoordinator
-from .history import async_get_shot_details, async_set_shot_notes, async_set_shot_taste, async_trim_shot_history
+from .history import async_get_shot_details, async_set_shot_notes, async_trim_shot_history
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,13 +41,6 @@ SERVICE_GET_SHOT_DETAILS_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_DEVICE_ID): cv.string,
         vol.Optional(ATTR_SHOT_ID): vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFF)),
-    }
-)
-
-SERVICE_SET_SHOT_TASTE_SCHEMA = SERVICE_GET_SHOT_DETAILS_SCHEMA.extend(
-    {
-        vol.Required(ATTR_SHOT_ID): vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFF)),
-        vol.Required(ATTR_TASTE): vol.In(("bitter", "balanced", "sour")),
     }
 )
 
@@ -149,11 +141,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         return {"shot": await async_get_shot_details(coordinator, call.data.get(ATTR_SHOT_ID))}
 
-    async def _async_set_shot_taste(call: ServiceCall) -> None:
-        """Save the taste selection on the requested device and shot."""
-        coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
-        await async_set_shot_taste(coordinator, call.data[ATTR_SHOT_ID], call.data[ATTR_TASTE])
-
     async def _async_set_shot_notes(call: ServiceCall) -> None:
         """Update supplied shot note attributes without clearing omitted ones."""
         coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
@@ -184,12 +171,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         hass.services.async_register(
             DOMAIN,
-            SERVICE_SET_SHOT_TASTE,
-            _async_set_shot_taste,
-            schema=SERVICE_SET_SHOT_TASTE_SCHEMA,
-        )
-        hass.services.async_register(
-            DOMAIN,
             SERVICE_SET_SHOT_NOTES,
             _async_set_shot_notes,
             schema=SERVICE_SET_SHOT_NOTES_SCHEMA,
@@ -211,7 +192,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if hass.data[DATA_SERVICES] <= 0:
                 hass.services.async_remove(DOMAIN, SERVICE_TRIM_SHOT_HISTORY)
                 hass.services.async_remove(DOMAIN, SERVICE_GET_SHOT_DETAILS)
-                hass.services.async_remove(DOMAIN, SERVICE_SET_SHOT_TASTE)
                 hass.services.async_remove(DOMAIN, SERVICE_SET_SHOT_NOTES)
                 hass.data.pop(DATA_SERVICES, None)
 

@@ -147,13 +147,6 @@ async def async_get_shot_details(
     }
 
 
-async def async_set_shot_taste(
-    coordinator: GaggiMateCoordinator, shot_id: int, taste: str
-) -> None:
-    """Update an existing shot's taste while preserving its current annotations."""
-    await async_set_shot_notes(coordinator, shot_id, {"balanceTaste": taste})
-
-
 def _shot_ratio(notes: dict[str, Any]) -> str:
     """Calculate the displayed ratio from the merged dose annotations."""
     if notes.get("doseIn") in (None, "") or notes.get("doseOut") in (None, ""):

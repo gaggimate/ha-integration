@@ -199,7 +199,6 @@ ATTR_MAX_SHOTS = "max_shots"
 ATTR_KEEP_ANNOTATED = "keep_annotated"
 SERVICE_TRIM_SHOT_HISTORY = "trim_shot_history"
 SERVICE_GET_SHOT_DETAILS = "get_shot_details"
-SERVICE_SET_SHOT_TASTE = "set_shot_taste"
 SERVICE_SET_SHOT_NOTES = "set_shot_notes"
 SHOT_NOTE_FIELDS = {
     "rating": "rating",
