@@ -15,14 +15,16 @@ from .const import (
     ATTR_MAX_SHOTS,
     ATTR_KEEP_ANNOTATED,
     ATTR_SHOT_ID,
+    ATTR_TASTE,
     DATA_SERVICES,
     DEFAULT_PORT,
     DOMAIN,
     SERVICE_GET_SHOT_DETAILS,
+    SERVICE_SET_SHOT_TASTE,
     SERVICE_TRIM_SHOT_HISTORY,
 )
 from .coordinator import GaggiMateCoordinator
-from .history import async_get_shot_details, async_trim_shot_history
+from .history import async_get_shot_details, async_set_shot_taste, async_trim_shot_history
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +42,13 @@ SERVICE_GET_SHOT_DETAILS_SCHEMA = vol.Schema(
     }
 )
 
+SERVICE_SET_SHOT_TASTE_SCHEMA = SERVICE_GET_SHOT_DETAILS_SCHEMA.extend(
+    {
+        vol.Required(ATTR_SHOT_ID): vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFF)),
+        vol.Required(ATTR_TASTE): vol.In(("bitter", "balanced", "sour")),
+    }
+)
+
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
@@ -50,6 +59,26 @@ PLATFORMS: list[Platform] = [
     Platform.EVENT,
     Platform.UPDATE,
 ]
+
+
+def _get_coordinator(hass: HomeAssistant, device_id: str | None) -> GaggiMateCoordinator:
+    """Resolve exactly one loaded device for shot actions."""
+    coordinators: dict[str, GaggiMateCoordinator] = hass.data.get(DOMAIN, {})
+    if device_id is not None:
+        registry = dr.async_get(hass)
+        matches = [
+            coordinator
+            for entry_id, coordinator in coordinators.items()
+            if any(
+                device.id == device_id
+                for device in dr.async_entries_for_config_entry(registry, entry_id)
+            )
+        ]
+    else:
+        matches = list(coordinators.values())
+    if len(matches) != 1:
+        raise ServiceValidationError("Select exactly one loaded GaggiMate device using device_id")
+    return matches[0]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -82,22 +111,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def _async_get_shot_details(call: ServiceCall) -> dict[str, Any]:
         """Return details from exactly one loaded GaggiMate device."""
-        coordinators: dict[str, GaggiMateCoordinator] = hass.data.get(DOMAIN, {})
-        if device_id := call.data.get(ATTR_DEVICE_ID):
-            registry = dr.async_get(hass)
-            matches = [
-                coordinator
-                for entry_id, coordinator in coordinators.items()
-                if any(
-                    device.id == device_id
-                    for device in dr.async_entries_for_config_entry(registry, entry_id)
-                )
-            ]
-        else:
-            matches = list(coordinators.values())
-        if len(matches) != 1:
-            raise ServiceValidationError("Select exactly one loaded GaggiMate device using device_id")
-        return {"shot": await async_get_shot_details(matches[0], call.data.get(ATTR_SHOT_ID))}
+        coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
+        return {"shot": await async_get_shot_details(coordinator, call.data.get(ATTR_SHOT_ID))}
+
+    async def _async_set_shot_taste(call: ServiceCall) -> None:
+        """Save the taste selection on the requested device and shot."""
+        coordinator = _get_coordinator(hass, call.data.get(ATTR_DEVICE_ID))
+        await async_set_shot_taste(coordinator, call.data[ATTR_SHOT_ID], call.data[ATTR_TASTE])
 
     # Register the service once globally
     if DATA_SERVICES not in hass.data:
@@ -117,6 +137,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             schema=SERVICE_GET_SHOT_DETAILS_SCHEMA,
             supports_response=SupportsResponse.ONLY,
         )
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SET_SHOT_TASTE,
+            _async_set_shot_taste,
+            schema=SERVICE_SET_SHOT_TASTE_SCHEMA,
+        )
     hass.data[DATA_SERVICES] += 1
 
     return True
@@ -134,6 +160,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if hass.data[DATA_SERVICES] <= 0:
                 hass.services.async_remove(DOMAIN, SERVICE_TRIM_SHOT_HISTORY)
                 hass.services.async_remove(DOMAIN, SERVICE_GET_SHOT_DETAILS)
+                hass.services.async_remove(DOMAIN, SERVICE_SET_SHOT_TASTE)
                 hass.data.pop(DATA_SERVICES, None)
 
     return unload_ok
