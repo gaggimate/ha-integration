@@ -367,6 +367,65 @@ The integration creates the entities the machine reports (see [Capability detect
 
 ## Services
 
+### `gaggimate.get_shot_details`
+
+Returns a saved shot's summary and annotations as response data for scripts and
+automations. This action is read-only; it does not save ratings or categories.
+
+| Field | Description |
+| --- | --- |
+| `device_id` | GaggiMate device registry ID. Optional with one loaded device; required with multiple devices. |
+| `shot_id` | Positive integer ID from the `shot_saved` event. Omit for the latest shot (timestamp, then ID). |
+
+Use `response_variable` to receive a dictionary with a `shot` key containing:
+`id`, `timestamp` (Unix seconds), `duration_ms`, `profile_id`, `profile_name`,
+`weight_g` (final beverage weight), `avg_temperature_c`, `max_pressure_bar`,
+`avg_flow_ml_s`, `rating` (0 = unrated, 1-5 stars), and `notes`.
+`notes` is the firmware's annotation dictionary, including fields such as
+`beanType`, `grindSetting`, `doseIn`, `doseOut`, and `notes` when present.
+The current notes rating takes precedence over the index rating.
+Aggregates not recorded by older firmware are `null`, not zero.
+
+The action uses the same binary index and 404-only legacy fallback as trimming.
+Fields absent from a legacy index are `null`. An empty history, missing shot,
+ambiguous/invalid device, or failed index/notes request raises an error.
+Only the selected shot's notes are fetched; sample-by-sample graphs are not returned.
+
+Example: ask for feedback after a shot is saved. Use `shot_saved`, rather than
+`shot_finished`, so that the shot is available in history. Adjust the entity and
+notification service IDs to match your installation. With multiple machines,
+also pass the triggering machine's `device_id`.
+
+```yaml
+alias: "GaggiMate: Ask for shot feedback"
+triggers:
+  - trigger: state
+    entity_id: event.gaggimate_shot_events
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and trigger.to_state is not none
+         and trigger.to_state.attributes.get('event_type') == 'shot_saved' }}
+actions:
+  - action: gaggimate.get_shot_details
+    data:
+      shot_id: "{{ trigger.to_state.attributes.shot_id }}"
+    response_variable: result
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "Rate your espresso"
+      message: >-
+        Shot #{{ result.shot.id }}: {{ result.shot.profile_name }},
+        {{ result.shot.weight_g }} g in {{ result.shot.duration_ms / 1000 }} s.
+        How would you rate and categorize this shot?
+mode: queued
+```
+
+The example sends a prompt only. Collecting replies and storing ratings/categories
+is left to your automation; this integration action only retrieves shot details.
+
 ### `gaggimate.trim_shot_history`
 
 Deletes the oldest shot logs on each connected GaggiMate so that no more than `max_shots` shots remain.
