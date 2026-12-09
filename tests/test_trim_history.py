@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import struct
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.const import CONF_HOST, CONF_PORT
@@ -449,6 +450,12 @@ async def _details(hass: HomeAssistant, **data):
     )
 
 
+async def _set_taste(hass: HomeAssistant, shot_id: int, taste: str, **data) -> None:
+    await hass.services.async_call(
+        DOMAIN, "set_shot_taste", {"shot_id": shot_id, "taste": taste, **data}, blocking=True
+    )
+
+
 async def test_shot_details_summary_and_notes(
     hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
 ) -> None:
@@ -549,6 +556,8 @@ async def test_shot_details_device_selection_and_service_lifecycle(
     assert (await _details(hass, device_id=device.id))["shot"]["id"] == 1
     with pytest.raises(HomeAssistantError, match="Select exactly one"):
         await _details(hass, device_id="unknown")
+    with pytest.raises(HomeAssistantError, match="Select exactly one"):
+        await _set_taste(hass, 1, "bitter", device_id="unknown")
 
     second = FakeGaggiMate()
     await second.start()
@@ -566,12 +575,105 @@ async def test_shot_details_device_selection_and_service_lifecycle(
         )
         with pytest.raises(HomeAssistantError, match="Select exactly one"):
             await _details(hass)
+        with pytest.raises(HomeAssistantError, match="Select exactly one"):
+            await _set_taste(hass, 2, "sour")
         assert (await _details(hass, device_id=device2.id))["shot"]["id"] == 2
+        await _set_taste(hass, 2, "sour", device_id=device2.id)
+        assert second.notes["2"]["balanceTaste"] == "sour"
+        assert fake_gaggimate.requests_of("req:history:notes:save") == []
         await hass.config_entries.async_unload(mock_config_entry.entry_id)
         assert hass.services.has_service(DOMAIN, "get_shot_details")
+        assert hass.services.has_service(DOMAIN, "set_shot_taste")
         # The global service must not retain the first entry's coordinator.
         assert (await _details(hass))["shot"]["id"] == 2
+        await _set_taste(hass, 2, "balanced")
+        assert second.notes["2"]["balanceTaste"] == "balanced"
     finally:
         await hass.config_entries.async_unload(entry2.entry_id)
         await second.stop()
     assert not hass.services.has_service(DOMAIN, "get_shot_details")
+    assert not hass.services.has_service(DOMAIN, "set_shot_taste")
+
+
+@pytest.mark.parametrize("taste", ["bitter", "balanced", "sour"])
+async def test_set_shot_taste_preserves_current_annotations(
+    taste: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(7, 100), build_entry(8, 200)])
+    await _details(hass, shot_id=7)
+    # Changes made after the prompt was sent must also survive the taste update.
+    original = {
+        "id": "7", "rating": 4, "beanType": "Blend", "grindSetting": "12",
+        "doseIn": "18", "doseOut": "36", "ratio": "2.0", "balanceTaste": "sour",
+        "notes": "Keep these notes", "futureField": {"value": True},
+    }
+    fake_gaggimate.notes["7"] = original.copy()
+    await _set_taste(hass, 7, taste)
+    expected = {**original, "balanceTaste": taste}
+    assert fake_gaggimate.notes["7"] == expected
+    request = fake_gaggimate.requests_of("req:history:notes:save")[-1]
+    assert request["id"] == "7"
+    assert request["notes"] == expected
+    assert "8" not in fake_gaggimate.notes
+    assert (await _details(hass, shot_id=7))["shot"]["notes"]["balanceTaste"] == taste
+
+
+async def test_set_shot_taste_preserves_index_rating_when_notes_empty(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100, rating=4)])
+    await _set_taste(hass, 1, "balanced")
+    assert fake_gaggimate.notes["1"] == {"balanceTaste": "balanced", "rating": 4}
+
+
+@pytest.mark.parametrize("failure", ["index", "missing", "notes", "save", "discarded"])
+async def test_set_shot_taste_failures_are_reported(
+    failure: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    fake_gaggimate.notes["1"] = {"notes": "Keep me", "rating": 3}
+    if failure == "index":
+        fake_gaggimate.index_status = 503
+    elif failure == "missing":
+        fake_gaggimate.index_bin = build_index([build_entry(1, 100, flags=FLAG_DELETED)])
+    elif failure == "notes":
+        fake_gaggimate.notes_errors["1"] = "Read failed"
+    elif failure == "save":
+        fake_gaggimate.notes_save_errors["1"] = "Write failed"
+    else:
+        fake_gaggimate.notes_save_discard = True
+    with pytest.raises(HomeAssistantError):
+        await _set_taste(hass, 1, "bitter")
+    assert fake_gaggimate.notes["1"] == {"notes": "Keep me", "rating": 3}
+    assert len(fake_gaggimate.requests_of("req:history:notes:save")) == (
+        1 if failure in ("save", "discarded") else 0
+    )
+
+
+async def test_set_shot_taste_refuses_missing_notes_response(
+    hass: HomeAssistant, fake_gaggimate: FakeGaggiMate, setup_integration: SetupIntegration
+) -> None:
+    coordinator = await setup_integration()
+    fake_gaggimate.index_bin = build_index([build_entry(1, 100)])
+    with patch.object(coordinator, "_request", new=AsyncMock(return_value={})) as request:
+        with pytest.raises(HomeAssistantError, match="Missing notes"):
+            await _set_taste(hass, 1, "bitter")
+    assert request.call_count == 1
+    assert request.call_args.args[0]["tp"] == "req:history:notes:get"
+
+
+@pytest.mark.parametrize("taste", ["bitter", "balanced", "sour"])
+async def test_trim_preserves_taste_only_annotations(
+    taste: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index(_entries(3))
+    fake_gaggimate.notes["1"] = {"balanceTaste": taste}
+    await _trim(hass, 1, True)
+    assert _deleted_ids(fake_gaggimate) == ["2"]
