@@ -18,6 +18,79 @@ get_shot_details:
           max: 4294967295
           step: 1
           mode: box
+set_shot_notes:
+  name: Set shot notes
+  description: Add or replace supplied Shot Notes attributes, preserving omitted fields. Dose changes recalculate ratio unless explicitly supplied.
+  fields:
+    device_id:
+      name: Device
+      description: GaggiMate device to update. Required when more than one device is loaded.
+      selector:
+        device:
+          integration: gaggimate
+    shot_id:
+      name: Shot ID
+      description: Existing shot to update. Use the ID captured before asking for feedback.
+      required: true
+      example: 42
+      selector:
+        number:
+          min: 1
+          max: 4294967295
+          step: 1
+          mode: box
+    rating:
+      name: Rating
+      description: Star rating from 1 to 5. Use 0 to clear the rating.
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 1
+          mode: box
+    bean_type:
+      name: Beans
+      description: Bean type or blend. An empty string clears the value.
+      selector:
+        text: {}
+    dose_in:
+      name: Dose in
+      description: Coffee dose in grams, as a non-negative number. An empty string clears it.
+      example: "18.0"
+      selector:
+        text: {}
+    dose_out:
+      name: Dose out
+      description: Beverage weight in grams, as a non-negative number. Also updates the firmware index weight when positive. An empty string clears the annotation.
+      example: "36.0"
+      selector:
+        text: {}
+    ratio:
+      name: Ratio
+      description: Numeric output-to-input ratio (2 for 1:2). Recalculated to two decimal places when doses change unless explicitly supplied. An empty string clears it.
+      example: "2.00"
+      selector:
+        text: {}
+    grind_setting:
+      name: Grind setting
+      description: Grinder setting, as text. An empty string clears the value.
+      selector:
+        text: {}
+    taste:
+      name: Balance / Taste
+      description: Balance / Taste value to save. Normal on the phone corresponds to balanced.
+      selector:
+        select:
+          options:
+            - bitter
+            - balanced
+            - sour
+    notes:
+      name: Notes
+      description: Free-text notes, up to 200 characters. Replaces existing text; an empty string clears it.
+      selector:
+        text:
+          multiline: true
 set_shot_taste:
   name: Set shot taste
   description: Save a shot's Balance / Taste selection while preserving its other annotations.
