@@ -39,6 +39,52 @@
         }
       }
     },
+    "set_shot_notes": {
+      "name": "Set shot notes",
+      "description": "Add or replace supplied Shot Notes attributes, preserving omitted fields. Dose changes recalculate ratio unless explicitly supplied.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "GaggiMate device to update. Required when more than one device is loaded."
+        },
+        "shot_id": {
+          "name": "Shot ID",
+          "description": "Existing shot to update. Use the ID captured before asking for feedback."
+        },
+        "rating": {
+          "name": "Rating",
+          "description": "Star rating from 1 to 5. Use 0 to clear the rating."
+        },
+        "bean_type": {
+          "name": "Beans",
+          "description": "Bean type or blend. An empty string clears the value."
+        },
+        "dose_in": {
+          "name": "Dose in",
+          "description": "Coffee dose in grams, as a non-negative number. An empty string clears it."
+        },
+        "dose_out": {
+          "name": "Dose out",
+          "description": "Beverage weight in grams, as a non-negative number. Also updates the firmware index weight when positive. An empty string clears the annotation."
+        },
+        "ratio": {
+          "name": "Ratio",
+          "description": "Numeric output-to-input ratio (2 for 1:2). Recalculated to two decimal places when doses change unless explicitly supplied. An empty string clears it."
+        },
+        "grind_setting": {
+          "name": "Grind setting",
+          "description": "Grinder setting, as text. An empty string clears the value."
+        },
+        "taste": {
+          "name": "Balance / Taste",
+          "description": "Balance / Taste value to save. Normal on the phone corresponds to balanced."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Free-text notes, up to 200 characters. Replaces existing text; an empty string clears it."
+        }
+      }
+    },
     "set_shot_taste": {
       "name": "Set shot taste",
       "description": "Save a shot's Balance / Taste selection while preserving its other annotations.",
