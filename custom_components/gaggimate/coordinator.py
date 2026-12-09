@@ -161,6 +161,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         # Last steam toggle sent: (requested state, monotonic time); see set_steam_heater
         self._steam_pending: tuple[bool, float] | None = None
         self._grind_target_lock = asyncio.Lock()  # one grind target change at a time
+        self.history_notes_lock = asyncio.Lock()  # serialize annotation read-modify-write cycles
         # Pending brew confirmation: the warnings from evt:brew:confirm (None = nothing pending)
         self._brew_confirm: list[dict[str, Any]] | None = None
 

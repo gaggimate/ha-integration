@@ -1,9 +1,10 @@
-"""Shot history helpers: binary index parsing, details, and trimming."""
+"""Shot history helpers: binary index parsing, annotations, and trimming."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import struct
+from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -28,7 +29,7 @@ FLAG_COMPLETED = 0x01
 FLAG_DELETED = 0x02
 FLAG_HAS_NOTES = 0x04
 
-_ANNOTATION_FIELDS = ("rating", "beanType", "grindSetting", "balanceTaste", "notes")
+_ANNOTATION_FIELDS = ("rating", "beanType", "doseIn", "doseOut", "ratio", "grindSetting", "balanceTaste", "notes")
 
 
 class ShotIndexError(HomeAssistantError):
@@ -150,11 +151,39 @@ async def async_set_shot_taste(
     coordinator: GaggiMateCoordinator, shot_id: int, taste: str
 ) -> None:
     """Update an existing shot's taste while preserving its current annotations."""
-    shot = await async_get_shot_details(coordinator, shot_id)
-    notes = {**shot["notes"], "balanceTaste": taste}
-    # Saving notes also updates the index rating, even when no rating was supplied.
-    notes.setdefault("rating", shot["rating"])
-    await coordinator.save_history_notes(shot_id, notes)
+    await async_set_shot_notes(coordinator, shot_id, {"balanceTaste": taste})
+
+
+def _shot_ratio(notes: dict[str, Any]) -> str:
+    """Calculate the displayed ratio from the merged dose annotations."""
+    if notes.get("doseIn") in (None, "") or notes.get("doseOut") in (None, ""):
+        return ""
+    try:
+        dose_in = Decimal(str(notes["doseIn"]))
+        dose_out = Decimal(str(notes["doseOut"]))
+        if not dose_in.is_finite() or not dose_out.is_finite() or dose_in < 0 or dose_out < 0:
+            raise ValueError("Doses must be finite and non-negative")
+        if dose_in == 0:
+            return ""
+        return str((dose_out / dose_in).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    except (DecimalException, ValueError) as err:
+        raise HomeAssistantError(
+            "Cannot calculate shot ratio: provide valid dose_in/dose_out values or an explicit ratio"
+        ) from err
+
+
+async def async_set_shot_notes(
+    coordinator: GaggiMateCoordinator, shot_id: int, updates: dict[str, Any]
+) -> None:
+    """Merge firmware annotation fields into an existing shot and verify persistence."""
+    async with coordinator.history_notes_lock:
+        shot = await async_get_shot_details(coordinator, shot_id)
+        notes = {**shot["notes"], **updates}
+        # Saving notes also updates the index rating, even when no rating was supplied.
+        notes.setdefault("rating", shot["rating"])
+        if "ratio" not in updates and ("doseIn" in updates or "doseOut" in updates):
+            notes["ratio"] = _shot_ratio(notes)
+        await coordinator.save_history_notes(shot_id, notes)
 
 
 async def _select_candidates(
