@@ -445,6 +445,56 @@ feedback to that original shot ID, even if another shot is pulled while waiting.
 If no reply arrives within five minutes, it displays a timeout notification and
 does not save anything. Restarting Home Assistant cancels a pending test.
 
+### `gaggimate.set_shot_notes`
+
+Adds or replaces any of the **Shot Notes** attributes on an existing shot.
+Supply at least one note attribute; omitted attributes and unknown firmware
+fields are preserved. Supplied `notes` text replaces the existing text, rather
+than appending to it.
+
+| Field | Description |
+| --- | --- |
+| `device_id` | Device registry ID; optional with one loaded GaggiMate, required with multiple devices. |
+| `shot_id` | Required positive integer ID of the saved shot to update. |
+| `rating` | Integer 0-5; 0 clears the star rating. |
+| `bean_type` | Beans or blend name. |
+| `dose_in` | Non-negative coffee dose in grams, as a number or numeric string. |
+| `dose_out` | Non-negative beverage weight in grams, as a number or numeric string. A positive value also updates the firmware index weight. |
+| `ratio` | Numeric output/input ratio: `2` means 1:2. Overrides automatic calculation for this call. |
+| `grind_setting` | Grinder setting, as text. |
+| `taste` | `bitter`, `balanced`, or `sour`. |
+| `notes` | Free-text notes, up to 200 characters. |
+
+Use an empty string (`""`) to clear a text field, dose annotation, or ratio.
+The firmware stores doses and ratio as strings; the action handles this conversion.
+Clearing `dose_out` clears its annotation, not the original recorded shot weight.
+
+Changing either dose recalculates `ratio` from the merged dose values to two
+decimal places, unless `ratio` is explicitly supplied (including `""`). Missing
+or cleared doses, or a zero dose in, clear the calculated ratio. An invalid
+existing dose causes an error before writing; supply valid doses or an explicit
+ratio to resolve it. The firmware does not recalculate ratio on save; its web UI
+calculates ratio locally and may recalculate a custom ratio when opening the shot.
+
+```yaml
+action: gaggimate.set_shot_notes
+data:
+  shot_id: 42
+  rating: 4
+  bean_type: "Single Origin"
+  dose_in: 18
+  dose_out: 36
+  grind_setting: "2.5"
+  taste: balanced
+  notes: "Sweet, balanced finish"
+```
+
+This saves a ratio of `2.00`. For a partial update, send only `shot_id` and the
+attributes to change, for example `rating` and `notes`. The action checks that the
+shot exists, re-reads current annotations, and verifies the saved document.
+Concurrent note updates through this integration are serialized per device.
+A missing shot or read/write/verification failure raises an error.
+
 ### `gaggimate.set_shot_taste`
 
 Saves a shot's **Balance / Taste** selection using the firmware's existing shot
@@ -466,6 +516,7 @@ data:
 The action checks that the shot exists and re-reads its current annotations before
 changing only `balanceTaste`, preserving other fields, including beans, grind,
 doses, notes, and rating. It reads the notes back after saving to verify persistence.
+This action remains supported as a taste-only shortcut to `set_shot_notes`.
 A missing shot, failed read/write, or verification mismatch raises an error rather
 than reporting success. The firmware replaces the whole annotation document, so
 avoid simultaneously editing the same shot in the web UI while saving from HA.
@@ -473,7 +524,7 @@ avoid simultaneously editing the same shot in the web UI while saving from HA.
 ### `gaggimate.trim_shot_history`
 
 Deletes the oldest shot logs on each connected GaggiMate so that no more than `max_shots` shots remain.
-When `keep_annotated: true` is set, shots with notes, ratings, bean type, grind settings, or a Balance / Taste selection are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
+When `keep_annotated: true` is set, shots with notes, ratings, bean type, doses, ratio, grind settings, or a Balance / Taste selection are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
 
 **Firmware requirement:** the service reads the shot index from `http://<host>:<port>/api/history/index.bin` (the same file the web UI uses). Firmware that answers 404 for that file gets the old websocket shot list instead. If the index cannot be read or has an unknown format/version, the service fails with an error and deletes nothing on that device (other devices are still trimmed). With `keep_annotated`, every shot is checked individually for notes (one request per shot), because the index flags are not reliable; shots that cannot be checked are kept and reported as an error. Shots are deleted one by one; if any device cannot be read or any deletion fails, the service reports an error after processing all devices.
 
