@@ -57,6 +57,8 @@ class FakeGaggiMate:
         self.redirect_followed = 0
         # shot id (str) -> error text for req:history:notes:get
         self.notes_errors: dict[str, str] = {}
+        self.notes_save_errors: dict[str, str] = {}
+        self.notes_save_discard = False
         # Grind target emulation: req:raise/lower-grind-target move gtd (1000 ms) when gt == 0 or gtv
         # (0.5 g) when gt == 1, clamped to the firmware limits. The change is only reported in a
         # slow frame ``grind_frame_delay`` seconds (+ up to ``grind_frame_jitter``) later.
@@ -222,6 +224,14 @@ class FakeGaggiMate:
                 await self._respond(ws, req, "res:history:notes:get", error=nerr)
             else:
                 await self._respond(ws, req, "res:history:notes:get", notes=self.notes.get(str(req.get("id")), {}))
+        elif tp == "req:history:notes:save":
+            shot_id = str(req.get("id"))
+            if error := self.notes_save_errors.get(shot_id):
+                await self._respond(ws, req, "res:history:notes:save", error=error)
+            else:
+                if not self.notes_save_discard:
+                    self.notes[shot_id] = req["notes"]
+                await self._respond(ws, req, "res:history:notes:save", msg="Ok")
         elif tp in ("req:raise-grind-target", "req:lower-grind-target"):
             self._apply_grind_step(1 if tp == "req:raise-grind-target" else -1)
         elif tp.startswith("req:cleaning:"):

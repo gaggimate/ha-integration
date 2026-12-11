@@ -71,6 +71,7 @@ from .const import (
     MSG_TYPE_HISTORY_DELETE,
     MSG_TYPE_HISTORY_LIST,
     MSG_TYPE_HISTORY_NOTES_GET,
+    MSG_TYPE_HISTORY_NOTES_SAVE,
     WS_CONNECT_TIMEOUT,
     WS_RECONNECT_DELAYS,
     WS_REQUEST_TIMEOUT,
@@ -160,6 +161,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         # Last steam toggle sent: (requested state, monotonic time); see set_steam_heater
         self._steam_pending: tuple[bool, float] | None = None
         self._grind_target_lock = asyncio.Lock()  # one grind target change at a time
+        self.history_notes_lock = asyncio.Lock()  # serialize annotation read-modify-write cycles
         # Pending brew confirmation: the warnings from evt:brew:confirm (None = nothing pending)
         self._brew_confirm: list[dict[str, Any]] | None = None
 
@@ -1029,12 +1031,24 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
 
     async def get_history_notes(self, shot_id: int | str) -> dict[str, Any]:
         response = await self._request({"tp": MSG_TYPE_HISTORY_NOTES_GET, "id": str(int(shot_id))})
+        if "notes" not in response:
+            raise UpdateFailed("Missing notes in response")
         notes = response.get("notes")
         if notes is None:
             return {}
         if not isinstance(notes, dict):
             raise UpdateFailed("Invalid notes format")
         return notes
+
+    async def save_history_notes(self, shot_id: int | str, notes: dict[str, Any]) -> None:
+        """Save annotations and verify persistence; firmware can acknowledge failed writes."""
+        response = await self._request(
+            {"tp": MSG_TYPE_HISTORY_NOTES_SAVE, "id": str(int(shot_id)), "notes": notes}
+        )
+        if response.get("msg") != "Ok":
+            raise UpdateFailed("Shot notes save was not acknowledged")
+        if await self.get_history_notes(shot_id) != notes:
+            raise UpdateFailed("Shot notes could not be verified after saving")
 
     @property
     def profiles(self) -> dict[str, str]:

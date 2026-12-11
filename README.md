@@ -367,10 +367,141 @@ The integration creates the entities the machine reports (see [Capability detect
 
 ## Services
 
+### `gaggimate.get_shot_details`
+
+Returns a saved shot's summary and annotations as response data for scripts and
+automations. This action is read-only; it does not save ratings or categories.
+
+| Field | Description |
+| --- | --- |
+| `device_id` | GaggiMate device registry ID. Optional with one loaded device; required with multiple devices. |
+| `shot_id` | Positive integer ID from the `shot_saved` event. Omit for the latest shot (timestamp, then ID). |
+
+Use `response_variable` to receive a dictionary with a `shot` key containing:
+`id`, `timestamp` (Unix seconds), `duration_ms`, `profile_id`, `profile_name`,
+`weight_g` (final beverage weight), `avg_temperature_c`, `max_pressure_bar`,
+`avg_flow_ml_s`, `rating` (0 = unrated, 1-5 stars), and `notes`.
+`notes` is the firmware's annotation dictionary, including fields such as
+`beanType`, `grindSetting`, `doseIn`, `doseOut`, `balanceTaste`, and `notes` when present.
+The current notes rating takes precedence over the index rating.
+Aggregates not recorded by older firmware are `null`, not zero.
+
+The action uses the same binary index and 404-only legacy fallback as trimming.
+Fields absent from a legacy index are `null`. An empty history, missing shot,
+ambiguous/invalid device, or failed index/notes request raises an error.
+Only the selected shot's notes are fetched; sample-by-sample graphs are not returned.
+
+Example: ask for feedback after a shot is saved. Use `shot_saved`, rather than
+`shot_finished`, so that the shot is available in history. Adjust the entity and
+notification service IDs to match your installation. With multiple machines,
+also pass the triggering machine's `device_id`.
+
+```yaml
+alias: "GaggiMate: Ask for shot feedback"
+triggers:
+  - trigger: state
+    entity_id: event.gaggimate_shot_events
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and trigger.to_state is not none
+         and trigger.to_state.attributes.get('event_type') == 'shot_saved' }}
+actions:
+  - action: gaggimate.get_shot_details
+    data:
+      shot_id: "{{ trigger.to_state.attributes.shot_id }}"
+    response_variable: result
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "Rate your espresso"
+      message: >-
+        Shot #{{ result.shot.id }}: {{ result.shot.profile_name }},
+        {{ result.shot.weight_g }} g in {{ result.shot.duration_ms / 1000 }} s.
+        How would you rate and categorize this shot?
+mode: queued
+```
+
+The example sends a prompt only. Collecting replies and storing ratings/categories
+is left to your automation; this integration action only retrieves shot details.
+
+For a manual end-to-end test, use [`examples/shot_rating_test.yaml`](examples/shot_rating_test.yaml):
+
+1. In Home Assistant, open **Settings > Automations & scenes > Scripts**, create a
+   new script, and paste the file's contents into **Edit in YAML**.
+2. Replace `notify.mobile_app_your_phone` with your Companion app notification action.
+   Use the `notify.mobile_app_...` action, not `notify.send_message`; interactive
+   buttons require the Companion app's nested notification data.
+   With multiple GaggiMate devices, add the same `device_id` under both the details
+   and taste-saving actions' `data`.
+3. Save and run the script while the machine is online and has a saved shot.
+4. Expand the phone notification and select **Bitter**, **Normal**, or **Sour**.
+   The script saves the selection to GaggiMate's **Balance / Taste** field, then
+   displays confirmation in a persistent notification. **Normal** saves as **Balanced**.
+
+The script reads the latest shot, so no new brew is needed to test it. It saves
+feedback to that original shot ID, even if another shot is pulled while waiting.
+If no reply arrives within five minutes, it displays a timeout notification and
+does not save anything. Restarting Home Assistant cancels a pending test.
+
+### `gaggimate.set_shot_notes`
+
+Adds or replaces any of the **Shot Notes** attributes on an existing shot.
+Supply at least one note attribute; omitted attributes and unknown firmware
+fields are preserved. Supplied `notes` text replaces the existing text, rather
+than appending to it.
+
+| Field | Description |
+| --- | --- |
+| `device_id` | Device registry ID; optional with one loaded GaggiMate, required with multiple devices. |
+| `shot_id` | Required positive integer ID of the saved shot to update. |
+| `rating` | Integer 0-5; 0 clears the star rating. |
+| `bean_type` | Beans or blend name. |
+| `dose_in` | Non-negative coffee dose in grams, as a number or numeric string. |
+| `dose_out` | Non-negative beverage weight in grams, as a number or numeric string. A positive value also updates the firmware index weight. |
+| `ratio` | Numeric output/input ratio: `2` means 1:2. Overrides automatic calculation for this call. |
+| `grind_setting` | Grinder setting, as text. |
+| `taste` | `bitter`, `balanced`, or `sour`. |
+| `notes` | Free-text notes, up to 200 characters. |
+
+Use an empty string (`""`) to clear a text field, dose annotation, or ratio.
+The firmware stores doses and ratio as strings; the action handles this conversion.
+Clearing `dose_out` clears its annotation, not the original recorded shot weight.
+
+Changing either dose recalculates `ratio` from the merged dose values to two
+decimal places, unless `ratio` is explicitly supplied (including `""`). Missing
+or cleared doses, or a zero dose in, clear the calculated ratio. An invalid
+existing dose causes an error before writing; supply valid doses or an explicit
+ratio to resolve it. The firmware does not recalculate ratio on save; its web UI
+calculates ratio locally and may recalculate a custom ratio when opening the shot.
+
+```yaml
+action: gaggimate.set_shot_notes
+data:
+  shot_id: 42
+  rating: 4
+  bean_type: "Single Origin"
+  dose_in: 18
+  dose_out: 36.2
+  grind_setting: "2.5"
+  taste: balanced
+  notes: "Sweet, balanced finish"
+```
+
+This saves a ratio of `2.00`. For a partial update, send only `shot_id` and the
+attributes to change, for example `rating` and `notes`. The action checks that the
+shot exists, re-reads current annotations, and verifies the saved document.
+Concurrent note updates through this integration are serialized per device.
+A missing shot or read/write/verification failure raises an error.
+
+The firmware replaces the whole annotation document, so
+avoid simultaneously editing the same shot in the web UI while saving from HA.
+
 ### `gaggimate.trim_shot_history`
 
 Deletes the oldest shot logs on each connected GaggiMate so that no more than `max_shots` shots remain.
-When `keep_annotated: true` is set, shots with notes, ratings, bean type, or grind settings are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
+When `keep_annotated: true` is set, shots with notes, ratings, bean type, doses, ratio, grind settings, or a Balance / Taste selection are kept and do not count toward `max_shots`; `max_shots` then applies only to the remaining shots.
 
 **Firmware requirement:** the service reads the shot index from `http://<host>:<port>/api/history/index.bin` (the same file the web UI uses). Firmware that answers 404 for that file gets the old websocket shot list instead. If the index cannot be read or has an unknown format/version, the service fails with an error and deletes nothing on that device (other devices are still trimmed). With `keep_annotated`, every shot is checked individually for notes (one request per shot), because the index flags are not reliable; shots that cannot be checked are kept and reported as an error. Shots are deleted one by one; if any device cannot be read or any deletion fails, the service reports an error after processing all devices.
 

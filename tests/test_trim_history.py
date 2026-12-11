@@ -1,4 +1,4 @@
-"""Step 3 tests: shot index parsing and the trim_shot_history service."""
+"""Shot index parsing and the trim_shot_history service."""
 from __future__ import annotations
 
 import struct
@@ -437,3 +437,27 @@ async def test_invalid_max_shots_rejected(
     with pytest.raises(Exception):
         await _trim(hass, 0)
     assert _deleted_ids(fake_gaggimate) == []
+
+
+@pytest.mark.parametrize("taste", ["bitter", "balanced", "sour"])
+async def test_trim_preserves_taste_only_annotations(
+    taste: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index(_entries(3))
+    fake_gaggimate.notes["1"] = {"balanceTaste": taste}
+    await _trim(hass, 1, True)
+    assert _deleted_ids(fake_gaggimate) == ["2"]
+
+
+@pytest.mark.parametrize("field", ["doseIn", "doseOut", "ratio"])
+async def test_trim_preserves_dose_and_ratio_annotations(
+    field: str, hass: HomeAssistant, fake_gaggimate: FakeGaggiMate,
+    setup_integration: SetupIntegration,
+) -> None:
+    await setup_integration()
+    fake_gaggimate.index_bin = build_index(_entries(3))
+    fake_gaggimate.notes["1"] = {field: "2"}
+    await _trim(hass, 1, True)
+    assert _deleted_ids(fake_gaggimate) == ["2"]

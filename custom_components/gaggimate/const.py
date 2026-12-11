@@ -62,6 +62,7 @@ MSG_TYPE_PROFILES_LIST_RESPONSE = "res:profiles:list"
 MSG_TYPE_HISTORY_LIST = "req:history:list"
 MSG_TYPE_HISTORY_DELETE = "req:history:delete"
 MSG_TYPE_HISTORY_NOTES_GET = "req:history:notes:get"
+MSG_TYPE_HISTORY_NOTES_SAVE = "req:history:notes:save"
 # Cleaning: the firmware answers the requests with res:cleaning:<task>:<action> {success}
 MSG_TYPE_CLEANING_BACKFLUSH_START = "req:cleaning:backflush:start"
 MSG_TYPE_CLEANING_DESCALING_START = "req:cleaning:descaling:start"
@@ -197,4 +198,18 @@ UNIQUE_ID_MACHINE_EVENTS = "machine_events"
 ATTR_MAX_SHOTS = "max_shots"
 ATTR_KEEP_ANNOTATED = "keep_annotated"
 SERVICE_TRIM_SHOT_HISTORY = "trim_shot_history"
+SERVICE_GET_SHOT_DETAILS = "get_shot_details"
+SERVICE_SET_SHOT_NOTES = "set_shot_notes"
+SHOT_NOTE_FIELDS = {
+    "rating": "rating",
+    "bean_type": "beanType",
+    "dose_in": "doseIn",
+    "dose_out": "doseOut",
+    "ratio": "ratio",
+    "grind_setting": "grindSetting",
+    "taste": "balanceTaste",
+    "notes": "notes",
+}
+ATTR_TASTE = "taste"
+ATTR_SHOT_ID = "shot_id"
 DATA_SERVICES = f"{DOMAIN}_services"
