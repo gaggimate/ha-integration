@@ -113,6 +113,9 @@
     "update_running": {
       "message": "A firmware update is already running"
     },
+    "machine_busy": {
+      "message": "GaggiMate is busy (brewing, steaming, pouring water or grinding)"
+    },
     "update_channel_unknown": {
       "message": "Update channel unknown"
     },

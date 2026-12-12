@@ -113,6 +113,9 @@
     "update_running": {
       "message": "En firmwareopdatering kører allerede"
     },
+    "machine_busy": {
+      "message": "GaggiMate er optaget (brygger, damper, hælder vand eller maler)"
+    },
     "update_channel_unknown": {
       "message": "Opdateringskanalen er ukendt"
     },

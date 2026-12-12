@@ -1094,6 +1094,9 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
             raise ValueError(f"Unknown update component: {component}")
         if self.ota_updating:
             raise _update_failed("update_running")
+        data = self.data or {}
+        if (data.get("process") or {}).get("a") == 1 or data.get("gact") == 1:
+            raise _update_failed("machine_busy")
 
         # Record before the await so a concurrent call and the watchdog see it
         previous = (self._ota_start_sent_at, self._ota_grace_until)
