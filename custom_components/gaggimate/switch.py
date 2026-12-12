@@ -100,12 +100,13 @@ async def async_setup_entry(
 class GaggiMatePowerSwitch(GaggiMateEntity, SwitchEntity):
     """Machine power switch."""
 
+    _english_name = "Machine Active"
+    _attr_translation_key = UNIQUE_ID_POWER
     _attr_icon = "mdi:power"
 
     def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, entry)
-        self._attr_name = "Machine Active"
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_POWER}"
 
     @property
@@ -158,7 +159,7 @@ class GaggiMateGrindSwitch(GaggiMateEntity, SwitchEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     @property
     def is_on(self) -> bool | None:
@@ -200,7 +201,7 @@ class GaggiMateSteamSwitch(GaggiMateEntity, SwitchEntity):
         super().__init__(coordinator, entry)
         self.entity_description = description
         self._attr_unique_id = f"{coordinator.host}_{description.key}"
-        self._attr_name = description.name
+        self._attr_translation_key = description.key
 
     @property
     def is_on(self) -> bool | None:

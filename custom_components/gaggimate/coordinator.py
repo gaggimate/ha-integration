@@ -122,6 +122,15 @@ def _ws_timeout(seconds: float) -> Any:
     return ws_timeout(ws_close=seconds)
 
 
+def _update_failed(translation_key: str, **placeholders: str) -> UpdateFailed:
+    """Build a translatable UpdateFailed (text in strings.json under exceptions)."""
+    return UpdateFailed(
+        translation_domain=DOMAIN,
+        translation_key=translation_key,
+        translation_placeholders=placeholders or None,
+    )
+
+
 class GaggiMateCoordinator(DataUpdateCoordinator):
     """Coordinator to manage WebSocket connection to GaggiMate."""
 
@@ -320,7 +329,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
             # optional but strongly recommended
             for future in self._pending_requests.values():
                 if not future.done():
-                    future.set_exception(UpdateFailed("Connection lost"))
+                    future.set_exception(_update_failed("connection_lost"))
             self._pending_requests.clear()
 
             if not self._shutting_down:
@@ -671,13 +680,13 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """Send message to the device."""
         if self._ws is None or self._ws.closed:
             await self._schedule_reconnect()
-            raise UpdateFailed("WebSocket not connected")
+            raise _update_failed("not_connected")
         try:
             await self._ws.send_json(message)
             _LOGGER.debug("Sent message: %s", message)
         except Exception as err:
             await self._schedule_reconnect()
-            raise UpdateFailed(f"Failed to send message: {err}") from err
+            raise _update_failed("send_failed", error=str(err)) from err
 
     async def _request(self, message: dict[str, Any]) -> dict[str, Any]:
         """Send a request and await the matching response."""
@@ -691,13 +700,13 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
             await self.send_message(message)
             response = await asyncio.wait_for(future, timeout=WS_REQUEST_TIMEOUT)
         except asyncio.TimeoutError as err:
-            raise UpdateFailed("Timed out waiting for response") from err
+            raise _update_failed("response_timeout") from err
         finally:
             self._pending_requests.pop(rid, None)
 
         error = response.get("error")
         if error:
-            raise UpdateFailed(str(error))
+            raise _update_failed("device_error", error=str(error))
         return response
 
     def _require_ready(self) -> None:
@@ -712,8 +721,8 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         if state is None:
             return
         if state != "ready":
-            raise UpdateFailed(
-                f"GaggiMate is not ready (state: {state}: {sys_state.get('m', '')})"
+            raise _update_failed(
+                "not_ready", state=str(state), message=str(sys_state.get("m", ""))
             )
 
     async def set_mode(self, mode: int) -> None:
@@ -723,10 +732,10 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
 
     async def set_temperature(self, temperature: float) -> None:
         if self.data is None:
-            raise UpdateFailed("No status data available")
+            raise _update_failed("no_status_data")
         current_target = self.data.get("tt")
         if current_target is None:
-            raise UpdateFailed("Target temperature missing")
+            raise _update_failed("target_temperature_missing")
 
         delta = int(round(temperature - float(current_target)))
         if delta == 0:
@@ -765,7 +774,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """Release a hold-to-flush (the firmware ignores it during a fixed-length flush)."""
         response = await self._request({"tp": MSG_TYPE_FLUSH_STOP})
         if response.get("success") is False:
-            raise UpdateFailed("Flush stop failed")
+            raise _update_failed("flush_stop_failed")
 
     async def clear_process(self) -> None:
         """Clear the finished process state (no response from the firmware)."""
@@ -782,13 +791,13 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         self._require_ready()
         response = await self._request({"tp": CLEANING_START_MESSAGES[kind]})
         if response.get("success") is False:
-            raise UpdateFailed("Machine busy or profile unavailable")
+            raise _update_failed("cleaning_start_failed")
 
     async def complete_cleaning(self, kind: str) -> None:
         """Mark a cleaning as done, resetting its schedule (the firmware has no precondition)."""
         response = await self._request({"tp": CLEANING_COMPLETE_MESSAGES[kind]})
         if response.get("success") is False:
-            raise UpdateFailed("Could not mark cleaning as done")
+            raise _update_failed("cleaning_complete_failed")
 
     async def tare_scale(self) -> None:
         """Tare the scale (no response from the firmware)."""
@@ -806,7 +815,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """
         sa = (self.data or {}).get("sa")
         if not isinstance(sa, bool):
-            raise UpdateFailed("Steam heater state unknown")
+            raise _update_failed("steam_state_unknown")
 
         effective = sa
         pending = self._steam_pending
@@ -820,7 +829,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         if effective == on:
             return
         if (self.data or {}).get("m") == MachineMode.STANDBY:
-            raise UpdateFailed("Steam heater cannot be changed in standby")
+            raise _update_failed("steam_standby")
 
         # Record before the await so a concurrent call sees it
         self._steam_pending = (on, time.monotonic())
@@ -840,12 +849,12 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """
         active = int_flag(self.data or {}, "gact")
         if active is None:
-            raise UpdateFailed("Grind state unknown")
+            raise _update_failed("grind_state_unknown")
         if active:
             return
         self._require_ready()
         if other_process_running(self.data or {}):
-            raise UpdateFailed("Cannot start grinding while a brew is running")
+            raise _update_failed("grind_while_brewing")
         await self.send_message({"tp": MSG_TYPE_GRIND_ACTIVATE})
 
     async def deactivate_grind(self) -> None:
@@ -857,7 +866,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """
         active = int_flag(self.data or {}, "gact")
         if active is None:
-            raise UpdateFailed("Grind state unknown")
+            raise _update_failed("grind_state_unknown")
         if not active or other_process_running(self.data or {}):
             return
         await self.send_message({"tp": MSG_TYPE_GRIND_DEACTIVATE})
@@ -869,7 +878,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """
         by_weight = int_flag(self.data or {}, "gt")
         if by_weight is None:
-            raise UpdateFailed("Grind target type unknown")
+            raise _update_failed("grind_type_unknown")
         if by_weight == on:
             return
         # Firmware reads the target only as a JSON integer
@@ -894,7 +903,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
             self._require_grind_type(spec.by_weight, kind)
             start = self._grind_value(spec.key, spec.scale)
             if start is None:
-                raise UpdateFailed(f"Grind target {kind} unknown")
+                raise _update_failed(f"grind_{kind}_unknown")
 
             target = min(max(float(value), spec.low), spec.high)
             steps = int(round((target - start) / spec.step))
@@ -909,7 +918,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
                     if not reached:
                         await self._settle_grind_target(spec, kind, end)
             except TimeoutError as err:
-                raise UpdateFailed("Timed out setting the grind target") from err
+                raise _update_failed("grind_timeout") from err
 
     def _grind_value(self, key: str, scale: float) -> float | None:
         """The reported grind target in user units, or None when absent or not numeric."""
@@ -921,7 +930,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
     def _require_grind_type(self, by_weight: bool, kind: str) -> None:
         """Raise unless the device's grind target type matches the requested kind."""
         if int_flag(self.data or {}, "gt") != by_weight:
-            raise UpdateFailed(f"Grind target is not set to {kind}")
+            raise _update_failed(f"grind_not_{kind}")
 
     async def _step_grind_target(
         self, spec: _GrindTarget, kind: str, start: float, end: float, steps: int
@@ -941,7 +950,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
                 if (raising and now_value >= end) or (not raising and now_value <= end):
                     return True
             if time.monotonic() - moved_at > GRIND_TARGET_STALL:
-                raise UpdateFailed("Grind target stopped moving")
+                raise _update_failed("grind_stalled")
             await self.send_message({"tp": msg_type})
             await asyncio.sleep(GRIND_TARGET_MESSAGE_DELAY)
         return False
@@ -1084,10 +1093,10 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         if component not in OTA_COMPONENTS:
             raise ValueError(f"Unknown update component: {component}")
         if self.ota_updating:
-            raise UpdateFailed("A firmware update is already running")
+            raise _update_failed("update_running")
         data = self.data or {}
         if (data.get("process") or {}).get("a") == 1 or data.get("gact") == 1:
-            raise UpdateFailed("GaggiMate is busy (brewing, steaming, pouring water or grinding)")
+            raise _update_failed("machine_busy")
 
         # Record before the await so a concurrent call and the watchdog see it
         previous = (self._ota_start_sent_at, self._ota_grace_until)
@@ -1109,10 +1118,10 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         arrives later as another res:ota-settings broadcast.
         """
         if self.ota_updating:
-            raise UpdateFailed("A firmware update is already running")
+            raise _update_failed("update_running")
         channel = self.ota_channel
         if channel is None:
-            raise UpdateFailed("Update channel unknown")
+            raise _update_failed("update_channel_unknown")
         await self.send_message({"tp": MSG_TYPE_OTA_SETTINGS, "update": True, "channel": channel})
 
     async def set_ota_channel(self, channel: str) -> None:
@@ -1120,7 +1129,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         if channel not in OTA_CHANNELS:
             raise ValueError(f"Unknown update channel: {channel}")
         if self.ota_updating:
-            raise UpdateFailed("A firmware update is already running")
+            raise _update_failed("update_running")
         await self.send_message({"tp": MSG_TYPE_OTA_SETTINGS, "update": True, "channel": channel})
 
     @property

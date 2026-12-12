@@ -37,7 +37,7 @@ Control and monitor your GaggiMate-equipped espresso machine directly from Home 
 
 ## Supported Entities
 
-Entity names are fixed English names, so entity IDs do not depend on the Home Assistant language. Entity IDs in the examples assume the device is named `GaggiMate`; the default device name includes the host, so check the actual IDs (see [Automation Examples](#automation-examples)). **Shown when** is the condition under which the entity is created (see [Capability detection](#capability-detection)). **Enabled by default: No** means the entity is created but hidden until you enable it in its entity settings.
+Entity IDs are always English and do not depend on the Home Assistant language. Entity names are translated (English, Danish); the tables below list the English names. Entity IDs in the examples assume the device is named `GaggiMate`; the default device name includes the host, so check the actual IDs (see [Automation Examples](#automation-examples)). **Shown when** is the condition under which the entity is created (see [Capability detection](#capability-detection)). **Enabled by default: No** means the entity is created but hidden until you enable it in its entity settings.
 
 ### Capability detection
 
@@ -75,7 +75,7 @@ Entities marked **Always** do not depend on the machine (for example Current Tem
 | Shot Volume Progress | Current shot volume progress during extraction | Weight | Always | Yes |
 | Scale Connection | BLE scale connection state (Connected/Disconnected) | - | Always | Yes |
 | Current Weight | Live weight of the active scale source (BLE or hardware scale, or flow estimate); unknown when no source is active. Attribute `source` shows which one | Weight | Always | Yes |
-| Tank level | Tank level estimate in % | - | Always | Yes |
+| Tank Level | Tank level estimate in % | - | Always | Yes |
 | ToF Distance | Raw distance reading of the ToF tank sensor in mm (diagnostic) | - | Always | Yes |
 | Water Tank Low | Firmware water warning state (Active/Inactive) with severity attribute (diagnostic) | - | Always | Yes |
 | Temperature Not Stable | Firmware temperature warning state with severity attribute (diagnostic) | - | Always | Yes |
@@ -111,7 +111,7 @@ A change of the machine's update flag triggers a refresh of the OTA settings, so
 | Tank Level Low | On when the tank sensor reports the tank as not OK; unknown without a reading | Problem | `htl` true and `tlo` reported | Yes |
 | Steam Boiler Low | On when the steam boiler level sensor reports low water; unknown without a reading | Problem | `hsl` true and `sbl` reported | Yes |
 
-**Tank and water level entities:** the Tank level sensor (%) is the level estimate. The Water Tank Low sensor (diagnostic) is the firmware warning: on machines with a ToF tank sensor, the firmware reports it active when the level is below 20 %, and its severity setting decides whether an active warning asks for confirmation before brewing. Tank Level Low is the raw state of the tank sensor (`htl`: the machine has a tank sensor, which is a tank switch or a ToF sensor on a dual-boiler machine). A tank switch alone produces no Water Tank Low warning, so Tank Level Low is the entity to use for it. Tank Level Low and Water Tank Low can only be compared where both exist. Steam Boiler Low is the raw steam level state and has no warning counterpart.
+**Tank and water level entities:** the Tank Level sensor (%) is the level estimate. The Water Tank Low sensor (diagnostic) is the firmware warning: on machines with a ToF tank sensor, the firmware reports it active when the level is below 20 %, and its severity setting decides whether an active warning asks for confirmation before brewing. Tank Level Low is the raw state of the tank sensor (`htl`: the machine has a tank sensor, which is a tank switch or a ToF sensor on a dual-boiler machine). A tank switch alone produces no Water Tank Low warning, so Tank Level Low is the entity to use for it. Tank Level Low and Water Tank Low can only be compared where both exist. Steam Boiler Low is the raw steam level state and has no warning counterpart.
 
 ### Brew confirmation
 
@@ -324,6 +324,10 @@ action:
 The trigger watches the entity's state (the time of the last event) and the condition picks the event type, so consecutive events of the same type each fire. The first condition skips the change when the entity is first created or returns from `unavailable` after a reconnect or restart: Home Assistant then restores the last event, which would otherwise notify again. The shot finished example prints `n/a` when the machine did not send a value. Adjust the entity id to match yours.
 
 ## Installation
+
+**Requirements:** Home Assistant 2024.12.0 or newer.
+
+**Languages:** English and Danish. Entity names and error messages follow Home Assistant's system language; the setup dialog and service texts follow your user language setting. Other languages show English. Entity IDs, attribute keys and raw state values stay English in every language, so automations can be shared. Names, attribute labels, error messages, the setup dialog and the service texts are translated.
 
 ### HACS (Recommended)
 
