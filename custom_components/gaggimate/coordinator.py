@@ -1088,7 +1088,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator):
         """Ask the firmware to install the display, the controller or both.
 
         The firmware sends no response: progress arrives as evt:ota-progress and the
-        display always reboots after flashing. Nothing is checked about the machine state.
+        display always reboots after flashing. Install is refused while a process or grind is active.
         """
         if component not in OTA_COMPONENTS:
             raise ValueError(f"Unknown update component: {component}")
