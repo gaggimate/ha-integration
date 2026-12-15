@@ -12,12 +12,11 @@ from homeassistant.components.update import (
     UpdateEntityDescription,
     UpdateEntityFeature,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     OTA_PHASE_CONTROLLER,
     OTA_PHASE_DISPLAY,
     OTA_PHASE_FINISHED,
@@ -70,11 +69,11 @@ UPDATES: tuple[GaggiMateUpdateEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate update entities."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_setup_gated(coordinator, entry, async_add_entities, UPDATES, GaggiMateUpdate)
 
 
@@ -97,7 +96,7 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateUpdateEntityDescription,
     ) -> None:
         """Initialize the update entity."""

@@ -7,12 +7,11 @@ import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     MachineMode,
     UNIQUE_ID_GRIND,
     UNIQUE_ID_GRIND_BY_WEIGHT,
@@ -82,11 +81,11 @@ GRIND_SWITCHES: tuple[GaggiMateGrindSwitchEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate switches."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     entities = [
         GaggiMatePowerSwitch(coordinator, entry),
@@ -104,7 +103,7 @@ class GaggiMatePowerSwitch(GaggiMateEntity, SwitchEntity):
     _attr_translation_key = UNIQUE_ID_POWER
     _attr_icon = "mdi:power"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_POWER}"
@@ -152,7 +151,7 @@ class GaggiMateGrindSwitch(GaggiMateEntity, SwitchEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateGrindSwitchEntityDescription,
     ) -> None:
         """Initialize the switch."""
@@ -194,7 +193,7 @@ class GaggiMateSteamSwitch(GaggiMateEntity, SwitchEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateSwitchEntityDescription,
     ) -> None:
         """Initialize the switch."""

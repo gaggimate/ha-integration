@@ -23,6 +23,8 @@ from .history import async_trim_shot_history
 
 _LOGGER = logging.getLogger(__name__)
 
+type GaggiMateConfigEntry = ConfigEntry[GaggiMateCoordinator]
+
 SERVICE_TRIM_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_MAX_SHOTS): cv.positive_int,
@@ -42,7 +44,7 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> bool:
     """Set up GaggiMate from a config entry."""
     host = entry.data[CONF_HOST]
     port = entry.data.get(CONF_PORT, DEFAULT_PORT)
@@ -59,15 +61,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             translation_placeholders={"error": str(err) or type(err).__name__},
         ) from err
 
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = coordinator
+    entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def _async_trim_shot_history(call: ServiceCall) -> None:
         """Trim shot history on all configured devices, keeping only newest max_shots entries each."""
 
-        coordinators: list[GaggiMateCoordinator] = list(hass.data.get(DOMAIN, {}).values())
+        coordinators = [
+            loaded_entry.runtime_data
+            for loaded_entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        ]
         await async_trim_shot_history(
             coordinators,
             call.data.get(ATTR_MAX_SHOTS),
@@ -90,11 +94,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> bool:
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        coordinator: GaggiMateCoordinator = hass.data[DOMAIN].pop(entry.entry_id)
-        await coordinator.async_shutdown()
+        await entry.runtime_data.async_shutdown()
 
         # Remove service handler when last entry is removed
         if DATA_SERVICES in hass.data:

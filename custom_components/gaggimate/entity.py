@@ -5,12 +5,12 @@ from collections.abc import Callable, Iterable
 import logging
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from . import GaggiMateConfigEntry
 from .const import DOMAIN
 from .coordinator import GaggiMateCoordinator, int_flag
 
@@ -26,7 +26,7 @@ class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
     # English name of hand-written entities (description-based ones use description.name)
     _english_name: str | None = None
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the entity."""
         super().__init__(coordinator)
         self._entry = entry
@@ -103,8 +103,8 @@ def _gate_passes(description: EntityDescription, data: dict[str, Any], failed_ga
 
 def _create_entity(
     coordinator: GaggiMateCoordinator,
-    entry: ConfigEntry,
-    entity_cls: Callable[[GaggiMateCoordinator, ConfigEntry, Any], Any],
+    entry: GaggiMateConfigEntry,
+    entity_cls: Callable[[GaggiMateCoordinator, GaggiMateConfigEntry, Any], Any],
     description: EntityDescription,
 ) -> Any | None:
     """Create one entity, or return None (logged) if its construction fails."""
@@ -118,10 +118,10 @@ def _create_entity(
 @callback
 def async_setup_gated(
     coordinator: GaggiMateCoordinator,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
     descriptions: Iterable[EntityDescription],
-    entity_cls: Callable[[GaggiMateCoordinator, ConfigEntry, Any], Any],
+    entity_cls: Callable[[GaggiMateCoordinator, GaggiMateConfigEntry, Any], Any],
 ) -> None:
     """Add entities for descriptions whose ``supported_fn`` is true, now and later.
 

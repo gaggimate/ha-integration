@@ -7,13 +7,12 @@ import logging
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     UNIQUE_ID_BACKFLUSH_COMPLETE,
     UNIQUE_ID_BACKFLUSH_START,
     UNIQUE_ID_BREW_CONFIRM,
@@ -128,11 +127,11 @@ BUTTONS: tuple[GaggiMateButtonEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate buttons."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     entities = [
         GaggiMateStartBrewButton(coordinator, entry),
@@ -151,7 +150,7 @@ class GaggiMateStartBrewButton(GaggiMateEntity, ButtonEntity):
     _attr_translation_key = UNIQUE_ID_BREW_START
     _attr_icon = "mdi:coffee"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_BREW_START}"
@@ -173,7 +172,7 @@ class GaggiMateStopBrewButton(GaggiMateEntity, ButtonEntity):
     _attr_translation_key = UNIQUE_ID_BREW_STOP
     _attr_icon = "mdi:stop"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_BREW_STOP}"
@@ -195,7 +194,7 @@ class GaggiMateFlushButton(GaggiMateEntity, ButtonEntity):
     _attr_translation_key = UNIQUE_ID_FLUSH
     _attr_icon = "mdi:water-pump"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the button."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_FLUSH}"
@@ -218,7 +217,7 @@ class GaggiMateButton(GaggiMateEntity, ButtonEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateButtonEntityDescription,
     ) -> None:
         """Initialize the button."""

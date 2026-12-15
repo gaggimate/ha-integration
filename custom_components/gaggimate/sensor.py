@@ -12,7 +12,6 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
@@ -25,8 +24,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     MODE_ICONS,
     MODE_NAMES,
     MachineMode,
@@ -99,11 +98,11 @@ class GaggiMateSensorEntityDescription(SensorEntityDescription):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate sensors."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     async_setup_gated(coordinator, entry, async_add_entities, SENSORS, GaggiMateSensor)
 
@@ -116,7 +115,7 @@ class GaggiMateSensor(GaggiMateEntity, SensorEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateSensorEntityDescription,
     ) -> None:
         """Initialize the sensor."""

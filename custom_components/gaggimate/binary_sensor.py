@@ -11,13 +11,12 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     UNIQUE_ID_BREW_CONFIRM_PENDING,
     UNIQUE_ID_CONTROLLER_ERROR,
     UNIQUE_ID_STEAM_BOILER_LOW,
@@ -44,11 +43,11 @@ class GaggiMateBinarySensorEntityDescription(BinarySensorEntityDescription):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate binary sensors."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     async_setup_gated(
         coordinator, entry, async_add_entities, BINARY_SENSORS, GaggiMateBinarySensor
@@ -63,7 +62,7 @@ class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateBinarySensorEntityDescription,
     ) -> None:
         """Initialize the binary sensor."""

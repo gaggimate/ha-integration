@@ -409,7 +409,7 @@ async def test_two_entries_one_failing_other_still_trimmed(
         )
         entry2.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry2.entry_id)
-        coord2 = hass.data[DOMAIN][entry2.entry_id]
+        coord2 = entry2.runtime_data
         await wait_until(lambda: coord2.available)
 
         fake_gaggimate.index_bin = _corrupt_cases()["bad_magic"]

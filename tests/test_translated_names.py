@@ -122,7 +122,7 @@ async def test_entry_created_in_english_keeps_ids_after_reload_under_danish(
     hass.config.language = "da"
     assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    coordinator = hass.data["gaggimate"][mock_config_entry.entry_id]
+    coordinator = mock_config_entry.runtime_data
     await wait_until(lambda: coordinator.available and bool(coordinator.profiles) and bool(coordinator.ota_settings))
     await wait_until(lambda: hass.states.get("sensor.gaggimate_test_current_temperature").state == "93.4")
 
