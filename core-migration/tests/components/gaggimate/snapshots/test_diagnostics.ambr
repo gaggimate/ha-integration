@@ -1,0 +1,9 @@
+# serializer version: 1
+# name: test_diagnostics
+  dict({
+    'connected': True,
+    'controller_firmware_version': 'v1.9.9',
+    'display_firmware_version': 'v1.10.0',
+    'pressure_supported': True,
+  })
+# ---

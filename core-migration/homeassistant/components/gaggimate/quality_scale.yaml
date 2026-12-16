@@ -1,0 +1,96 @@
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Measurements are pushed by the device.
+  brands:
+    status: todo
+    comment: Core icons and logos are not yet available in the brands repository.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: todo
+    comment: The client still needs license metadata and automated public releases to PyPI.
+  docs-actions: todo
+  docs-conditions:
+    status: exempt
+    comment: The integration does not provide conditions.
+  docs-high-level-description: todo
+  docs-installation-instructions: todo
+  docs-removal-instructions: todo
+  docs-triggers:
+    status: exempt
+    comment: The integration does not provide triggers.
+  entity-event-setup: done
+  entity-unique-id:
+    status: todo
+    comment: Replace prototype entry-based IDs with stable device IDs and design the migration.
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: todo
+    comment: Different addresses can still refer to the same physical machine.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration does not have options.
+  docs-installation-parameters: todo
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The local API does not require credentials.
+  test-coverage:
+    status: todo
+    comment: More tests are needed for the expanded sensor, event and control platforms.
+
+  # Gold
+  devices:
+    status: todo
+    comment: Replace the prototype entry-based identifier with a stable machine identifier.
+  diagnostics: done
+  discovery-update-info:
+    status: todo
+    comment: Match discovered addresses to an existing machine by its stable device ID.
+  discovery:
+    status: todo
+    comment: Use Zeroconf once it can be matched to the same device identity as manual setup.
+  docs-data-update: todo
+  docs-examples: todo
+  docs-known-limitations: todo
+  docs-supported-devices: todo
+  docs-supported-functions: todo
+  docs-troubleshooting: todo
+  docs-use-cases: todo
+  dynamic-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: todo
+    comment: Verify the new endpoint belongs to the same machine before updating an entry.
+  repair-issues:
+    status: todo
+    comment: Review user-actionable failure cases for control and firmware updates.
+  stale-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+
+  # Platinum
+  async-dependency: done
+  inject-websession: done
+  strict-typing: done

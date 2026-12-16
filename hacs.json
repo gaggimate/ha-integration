@@ -1,6 +1,0 @@
-{
-  "name": "GaggiMate",
-  "render_readme": true,
-  "domains": ["gaggimate"],
-  "homeassistant": "2024.12.0"
-}

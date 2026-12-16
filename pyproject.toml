@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gaggimate-client"
+version = "0.1.0.dev0"
+description = "Asynchronous Python client for GaggiMate"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = ["aiohttp>=3.14.5,<4", "yarl>=1.25.1,<2"]
+
+[project.optional-dependencies]
+dev = ["build>=1.6.1", "mypy>=2.4.1", "pyright>=1.1.414,<2", "ruff>=0.17.7"]
+
+[tool.hatch.build]
+exclude = ["/core-migration"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gaggimate_client"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src", "tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+reportUnnecessaryTypeIgnoreComment = "warning"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+extend-exclude = ["core-migration"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF", "SIM", "BLE", "PGH", "D"]
+
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.format]
+docstring-code-format = true

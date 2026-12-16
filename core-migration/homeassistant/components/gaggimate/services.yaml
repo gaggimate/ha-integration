@@ -1,0 +1,14 @@
+trim_shot_history:
+  fields:
+    max_shots:
+      required: true
+      example: 50
+      selector:
+        number:
+          min: 1
+          max: 1000
+          step: 1
+    keep_annotated:
+      default: false
+      selector:
+        boolean: {}
