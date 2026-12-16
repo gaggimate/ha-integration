@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import pytest
 import yaml
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -48,8 +49,8 @@ def test_config_flow_abort_reasons_are_translated() -> None:
 
 def test_config_flow_error_keys_are_translated() -> None:
     source = FLOW.read_text(encoding="utf-8")
-    errors = set(re.findall(r'errors\["base"\]\s*=\s*"([^"]+)"', source))
-    assert {"cannot_connect", "unknown"} <= errors
+    errors = set(re.findall(r'errors\[(?:"base"|CONF_HOST|CONF_PORT)\]\s*=\s*"([^"]+)"', source))
+    assert {"cannot_connect", "unknown", "host_required", "invalid_port"} <= errors
     for name, data in ALL:
         missing = errors - set(data["config"]["error"])
         assert not missing, f"{name}: error keys missing {missing}"
@@ -97,6 +98,48 @@ async def test_zeroconf_success_sets_title_placeholders(hass: HomeAssistant) -> 
     flow = hass.config_entries.flow.async_get(result["flow_id"])
     assert "name" in flow["context"]["title_placeholders"]
     assert flow["context"]["title_placeholders"]["name"]
+
+
+@pytest.mark.parametrize(
+    ("data", "errors"),
+    [
+        ({"host": "  ", "port": 80}, {"host": "host_required"}),
+        ({"host": "gaggimate.local", "port": 0}, {"port": "invalid_port"}),
+        ({"host": "gaggimate.local", "port": 65536}, {"port": "invalid_port"}),
+        ({"host": "", "port": -1}, {"host": "host_required", "port": "invalid_port"}),
+    ],
+)
+async def test_user_rejects_invalid_input_without_connecting(
+    hass: HomeAssistant, data: dict, errors: dict
+) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch("custom_components.gaggimate.config_flow.validate_connection", new_callable=AsyncMock) as connect:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize(("port_input", "port"), [({}, 80), ({"port": 1}, 1), ({"port": 65535}, 65535)])
+async def test_user_connects_with_normalized_host_and_valid_port(
+    hass: HomeAssistant, port_input: dict, port: int
+) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch(
+        "custom_components.gaggimate.config_flow.validate_connection",
+        new_callable=AsyncMock,
+        side_effect=CannotConnect("offline"),
+    ) as connect:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "  gaggimate.local  ", **port_input}
+        )
+    connect.assert_awaited_once_with(hass, "gaggimate.local", port)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
 
 
 def test_services_yaml_has_no_name_or_description() -> None:

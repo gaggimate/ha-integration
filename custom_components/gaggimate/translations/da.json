@@ -8,6 +8,10 @@
         "data": {
           "host": "Vært (IP eller værtsnavn)",
           "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-adressen eller værtsnavnet på din GaggiMate-enhed.",
+          "port": "Porten, der bruges til at oprette forbindelse til din GaggiMate-enhed. Standard: 80."
         }
       },
       "discovery_confirm": {
@@ -16,6 +20,8 @@
       }
     },
     "error": {
+      "host_required": "Indtast IP-adressen eller værtsnavnet på din GaggiMate-enhed.",
+      "invalid_port": "Indtast et helt tal mellem 1 og 65535.",
       "cannot_connect": "Kunne ikke oprette forbindelse til enheden. Kontrollér venligst værten og porten.",
       "unknown": "Der opstod en uventet fejl."
     },

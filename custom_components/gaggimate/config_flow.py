@@ -135,26 +135,30 @@ class GaggiMateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            try:
-                info = await validate_connection(
-                    self.hass,
-                    user_input[CONF_HOST],
-                    user_input[CONF_PORT],
-                )
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
-                # Set unique ID to prevent duplicate entries
-                await self.async_set_unique_id(info["unique_id"])
-                self._abort_if_unique_id_configured()
+            host = user_input[CONF_HOST].strip()
+            port = user_input.get(CONF_PORT, DEFAULT_PORT)
+            if not host:
+                errors[CONF_HOST] = "host_required"
+            if type(port) is not int or not 1 <= port <= 65535:
+                errors[CONF_PORT] = "invalid_port"
 
-                return self.async_create_entry(
-                    title=info["title"],
-                    data=user_input,
-                )
+            if not errors:
+                user_input = {CONF_HOST: host, CONF_PORT: port}
+                try:
+                    info = await validate_connection(self.hass, host, port)
+                except CannotConnect:
+                    errors["base"] = "cannot_connect"
+                except Exception:  # pylint: disable=broad-except
+                    _LOGGER.exception("Unexpected exception")
+                    errors["base"] = "unknown"
+                else:
+                    await self.async_set_unique_id(info["unique_id"])
+                    self._abort_if_unique_id_configured()
+
+                    return self.async_create_entry(
+                        title=info["title"],
+                        data=user_input,
+                    )
 
         return self.async_show_form(
             step_id="user",
