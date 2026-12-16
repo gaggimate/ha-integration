@@ -7,12 +7,12 @@ import logging
 from typing import Any
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
     DOMAIN,
     MODE_NAMES,
@@ -51,11 +51,11 @@ SELECTS: tuple[GaggiMateSelectEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate select entities."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     entities = [
         GaggiMateModeSelect(coordinator, entry),
@@ -73,7 +73,7 @@ class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):
     _attr_translation_key = UNIQUE_ID_MODE_SELECT
     _attr_icon = "mdi:coffee-maker"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the select entity."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_MODE_SELECT}"
@@ -137,7 +137,7 @@ class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):
     _attr_translation_key = UNIQUE_ID_PROFILE_SELECT
     _attr_icon = "mdi:coffee"
 
-    def __init__(self, coordinator: GaggiMateCoordinator, entry: ConfigEntry) -> None:
+    def __init__(self, coordinator: GaggiMateCoordinator, entry: GaggiMateConfigEntry) -> None:
         """Initialize the select entity."""
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{coordinator.host}_{UNIQUE_ID_PROFILE_SELECT}"
@@ -180,7 +180,7 @@ class GaggiMateSelect(GaggiMateEntity, SelectEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateSelectEntityDescription,
     ) -> None:
         """Initialize the select entity."""

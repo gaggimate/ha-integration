@@ -30,6 +30,7 @@ async def test_setup_primes_data_and_unload_cleans_up(
     coordinator = await setup_integration()
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert mock_config_entry.runtime_data is coordinator
     assert coordinator.available
     assert len(fake_gaggimate.requests_of("req:ota-settings")) == 1
     assert len(fake_gaggimate.requests_of("req:profiles:list")) == 1
@@ -42,7 +43,8 @@ async def test_setup_primes_data_and_unload_cleans_up(
     await hass.async_block_till_done()
 
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED
-    assert DOMAIN not in hass.data or mock_config_entry.entry_id not in hass.data[DOMAIN]
+    assert not hasattr(mock_config_entry, "runtime_data")
+    assert DOMAIN not in hass.data
     assert not hass.services.has_service(DOMAIN, SERVICE_TRIM_SHOT_HISTORY)
     # no lingering tasks / sessions / sockets
     assert coordinator._availability_check_task is None

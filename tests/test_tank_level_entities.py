@@ -443,7 +443,7 @@ async def test_no_duplicates_after_reload(
     assert before.count(f"{HOST}_{STEAM}") == 1
 
     await hass.config_entries.async_reload(mock_config_entry.entry_id)
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][mock_config_entry.entry_id]
+    coordinator: GaggiMateCoordinator = mock_config_entry.runtime_data
     await wait_until(lambda: coordinator.available and coordinator.data is not None)
     await hass.async_block_till_done()
 
@@ -467,7 +467,7 @@ async def test_late_created_entity_not_duplicated_after_reload(
     assert _state(hass, TANK) == "on"
 
     await hass.config_entries.async_reload(mock_config_entry.entry_id)
-    coordinator = hass.data[DOMAIN][mock_config_entry.entry_id]
+    coordinator = mock_config_entry.runtime_data
     await wait_until(lambda: coordinator.available and coordinator.data is not None)
     await hass.async_block_till_done()
 

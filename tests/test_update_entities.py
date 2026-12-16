@@ -125,7 +125,7 @@ async def test_no_duplicates_after_reload(
     for _ in range(2):
         assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
         await hass.async_block_till_done()
-        c = hass.data["gaggimate"][mock_config_entry.entry_id]
+        c = mock_config_entry.runtime_data
         await wait_until(lambda: c.available)
         await settle()
         entries = [e for e in er.async_entries_for_config_entry(er.async_get(hass), mock_config_entry.entry_id) if e.domain == "update"]

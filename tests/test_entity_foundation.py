@@ -307,7 +307,7 @@ async def test_number_platform_unchanged_and_reload_no_duplicates(
     for _ in range(2):
         assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
         await hass.async_block_till_done()
-        coordinator = hass.data["gaggimate"][mock_config_entry.entry_id]
+        coordinator = mock_config_entry.runtime_data
         await wait_until(lambda: coordinator.available)
         await settle()
         assert numbers() == EXPECTED_NUMBERS
@@ -338,7 +338,7 @@ async def test_reload_does_not_leak_gate_listener(
     assert len(coordinator._listeners) == 0, f"{len(coordinator._listeners)} listeners left of {count_loaded}"
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    new = hass.data["gaggimate"][mock_config_entry.entry_id]
+    new = mock_config_entry.runtime_data
     await wait_until(lambda: new.available)
     await settle()
     assert len(new._listeners) == count_loaded

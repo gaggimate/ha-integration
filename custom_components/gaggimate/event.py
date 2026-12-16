@@ -8,11 +8,11 @@ import math
 from typing import Any
 
 from homeassistant.components.event import EventEntity, EventEntityDescription
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, UNIQUE_ID_MACHINE_EVENTS, UNIQUE_ID_SHOT_EVENTS
+from . import GaggiMateConfigEntry
+from .const import UNIQUE_ID_MACHINE_EVENTS, UNIQUE_ID_SHOT_EVENTS
 from .coordinator import GaggiMateCoordinator
 from .entity import GaggiMateEntity
 
@@ -123,11 +123,11 @@ EVENTS: tuple[GaggiMateEventEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate event entities."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
     async_add_entities(GaggiMateEvent(coordinator, entry, d) for d in EVENTS)
 
 
@@ -139,7 +139,7 @@ class GaggiMateEvent(GaggiMateEntity, EventEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateEventEntityDescription,
     ) -> None:
         """Initialize the event entity."""

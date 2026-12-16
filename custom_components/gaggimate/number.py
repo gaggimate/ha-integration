@@ -12,13 +12,12 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfMass, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GaggiMateConfigEntry
 from .const import (
-    DOMAIN,
     GRIND_DURATION_MAX_S,
     GRIND_DURATION_MIN_S,
     GRIND_WEIGHT_MAX_G,
@@ -108,11 +107,11 @@ SENSORS: tuple[GaggiMateNumberEntityDescription, ...] = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GaggiMateConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up GaggiMate number entities."""
-    coordinator: GaggiMateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry.runtime_data
 
     async_setup_gated(coordinator, entry, async_add_entities, SENSORS, GaggiMateNumber)
 
@@ -125,7 +124,7 @@ class GaggiMateNumber(GaggiMateEntity, NumberEntity):
     def __init__(
         self,
         coordinator: GaggiMateCoordinator,
-        entry: ConfigEntry,
+        entry: GaggiMateConfigEntry,
         description: GaggiMateNumberEntityDescription,
     ) -> None:
         """Initialize the number entity."""

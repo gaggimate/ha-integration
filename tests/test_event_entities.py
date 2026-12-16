@@ -577,7 +577,7 @@ async def test_reload_single_listener_and_event_fires_once(
         old = coordinator
         assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
         await hass.async_block_till_done()
-        coordinator = hass.data["gaggimate"][mock_config_entry.entry_id]
+        coordinator = mock_config_entry.runtime_data
         await wait_until(lambda: coordinator.available)
         await settle()
         assert old._event_listeners == []

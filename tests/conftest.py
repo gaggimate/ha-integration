@@ -162,7 +162,7 @@ async def setup_integration(
     async def _setup() -> GaggiMateCoordinator:
         mock_config_entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
-        coordinator: GaggiMateCoordinator = hass.data[DOMAIN][mock_config_entry.entry_id]
+        coordinator: GaggiMateCoordinator = mock_config_entry.runtime_data
         await wait_until(lambda: coordinator.available and bool(coordinator.profiles) and bool(coordinator.ota_settings))
         await settle()
         return coordinator
