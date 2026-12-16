@@ -8,6 +8,10 @@
         "data": {
           "host": "Host (IP or hostname)",
           "port": "Port"
+        },
+        "data_description": {
+          "host": "The IP address or hostname of your GaggiMate device.",
+          "port": "The port used to connect to your GaggiMate device. The default is 80."
         }
       },
       "discovery_confirm": {
@@ -16,6 +20,8 @@
       }
     },
     "error": {
+      "host_required": "Enter the IP address or hostname of your GaggiMate device.",
+      "invalid_port": "Enter a whole number between 1 and 65535.",
       "cannot_connect": "Failed to connect to the device. Please check the host and port.",
       "unknown": "An unexpected error occurred."
     },
