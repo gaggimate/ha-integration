@@ -138,10 +138,10 @@ async def test_language_without_translation_falls_back_to_english(
     fake_gaggimate: FakeGaggiMate,
     setup_integration: SetupIntegration,
 ) -> None:
-    hass.config.language = "de"
+    hass.config.language = "fr"
     fake_gaggimate.state, fake_gaggimate.telemetry = _synthetic_full_frames()
     await setup_integration()
     problems = collect_problems(hass, mock_config_entry.entry_id, fake_gaggimate.host)
     assert not problems, "; ".join(problems)
     wrong, _ = _friendly_names(hass, EN)
-    assert not wrong, f"friendly names are not English under de: {wrong}"
+    assert not wrong, f"friendly names are not English under fr: {wrong}"
