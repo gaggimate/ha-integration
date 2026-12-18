@@ -9,7 +9,15 @@ from types import TracebackType
 from typing import Self
 from uuid import uuid4
 
-from aiohttp import ClientError, ClientSession, ClientWSTimeout, WSMsgType
+from aiohttp import (
+    ClientConnectorDNSError,
+    ClientConnectorError,
+    ClientError,
+    ClientSession,
+    ClientWSTimeout,
+    WSMsgType,
+    WSServerHandshakeError,
+)
 from yarl import URL
 
 from ._protocol import (
@@ -28,6 +36,7 @@ _LOGGER = logging.getLogger(__name__)
 _MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 _OTA_REFRESH_DELAY = 2.0
 _REQUEST_TIMEOUT = 30.0
+_SEND_TIMEOUT = 5.0
 
 
 class Transport:
@@ -76,6 +85,14 @@ class Transport:
                 )
         except TimeoutError as err:
             raise GaggiMateTimeoutError("Timed out connecting to GaggiMate") from err
+        except WSServerHandshakeError as err:
+            raise GaggiMateConnectionError(
+                f"GaggiMate WebSocket handshake failed (HTTP {err.status})"
+            ) from err
+        except ClientConnectorDNSError as err:
+            raise GaggiMateConnectionError("Could not resolve GaggiMate hostname") from err
+        except ClientConnectorError as err:
+            raise GaggiMateConnectionError("Could not establish GaggiMate connection") from err
         except (ClientError, OSError) as err:
             raise GaggiMateConnectionError("Could not connect to GaggiMate") from err
         finally:
@@ -187,11 +204,11 @@ class Transport:
         """Dispatch messages from the only reader on this connection."""
         try:
             async for message in connection.websocket:
-                if message.type is WSMsgType.ERROR:
+                if message.type == WSMsgType.ERROR:
                     raise GaggiMateConnectionError("GaggiMate WebSocket receive failed") from (
                         connection.websocket.exception()
                     )
-                if message.type is WSMsgType.TEXT and (payload := decode_message(message.data)):
+                if message.type == WSMsgType.TEXT and (payload := decode_message(message.data)):
                     self._dispatch(connection, payload)
         except GaggiMateConnectionError as err:
             connection.failure = err
@@ -220,55 +237,61 @@ class Transport:
             connection.hardware_scale = decode_hardware_scale(payload)
             return
         if kind == "evt:status":
-            previous_update = connection.fields.get("up")
-            if "up" in connection.fields and "up" in payload and previous_update != payload["up"]:
-                self._schedule_update_refresh(connection)
-            connection.fields.update(payload)
-            process = connection.fields.get("process")
-            if connection.fields.get("m") not in (None, 1) or (is_active_process(process)):
-                connection.brew_confirmation = None
-            if connection.update_phase == 4:
-                reset_finished_update(connection)
-            connection.last_status_at = asyncio.get_running_loop().time()
-            status = merge_measurements(payload, connection.status)
-            if status is not None:
-                connection.status = status
-                if (
-                    connection.ready
-                    or status.temperature_c is not None
-                    or status.pressure_bar is not None
-                ):
-                    connection.ready = True
-                    connection.updates.append(status)
+            self._apply_status(connection, payload)
         elif isinstance(kind, str):
-            accepted = not payload.get("error") and payload.get("success") is not False
-            if kind == "res:ota-settings" and accepted:
-                apply_update_settings(connection, payload)
-            elif kind == "evt:ota-progress":
-                if apply_update_progress(connection, payload):
-                    self._schedule_update_refresh(connection)
-            elif kind == "evt:brew:confirm":
-                connection.brew_confirmation = parse_warnings(payload.get("warn"))
-            elif kind == "evt:brew:confirm:cancel":
-                connection.brew_confirmation = None
-            elif (
-                kind == "res:profiles:list"
-                and isinstance(payload.get("profiles"), list)
-                and accepted
-            ):
-                connection.profiles = parse_profiles(payload["profiles"])
-            rid = payload.get("rid")
-            pending = connection.pending.get(rid) if isinstance(rid, str) else None
-            if pending is not None and kind == pending[0]:
-                waiter = pending[1]
-                if not waiter.done():
-                    waiter.set_result(payload)
-            elif kind.startswith(("evt:", "res:")):
-                if connection.events.full():
-                    connection.events.get_nowait()
-                    connection.events.task_done()
-                connection.events.put_nowait(MachineEvent(kind, deepcopy(payload)))
+            self._apply_event(connection, kind, payload)
+            self._route_message(connection, kind, payload)
         connection.notify_change()
+
+    def _apply_status(self, connection: Connection, payload: dict[str, object]) -> None:
+        previous_update = connection.fields.get("up")
+        if "up" in connection.fields and "up" in payload and previous_update != payload["up"]:
+            self._schedule_update_refresh(connection)
+        connection.fields.update(payload)
+        process = connection.fields.get("process")
+        if connection.fields.get("m") not in (None, 1) or is_active_process(process):
+            connection.brew_confirmation = None
+        if connection.update_phase == 4:
+            reset_finished_update(connection)
+        connection.last_status_at = asyncio.get_running_loop().time()
+        status = merge_measurements(payload, connection.status)
+        if status is not None:
+            connection.status = status
+            if (
+                connection.ready
+                or status.temperature_c is not None
+                or status.pressure_bar is not None
+            ):
+                connection.ready = True
+                connection.updates.append(status)
+
+    def _apply_event(self, connection: Connection, kind: str, payload: dict[str, object]) -> None:
+        accepted = not payload.get("error") and payload.get("success") is not False
+        if kind == "res:ota-settings" and accepted:
+            apply_update_settings(connection, payload)
+        elif kind == "evt:ota-progress":
+            if apply_update_progress(connection, payload):
+                self._schedule_update_refresh(connection)
+        elif kind == "evt:brew:confirm":
+            connection.brew_confirmation = parse_warnings(payload.get("warn"))
+        elif kind == "evt:brew:confirm:cancel":
+            connection.brew_confirmation = None
+        elif kind == "res:profiles:list" and isinstance(payload.get("profiles"), list) and accepted:
+            connection.profiles = parse_profiles(payload["profiles"])
+
+    @staticmethod
+    def _route_message(connection: Connection, kind: str, payload: dict[str, object]) -> None:
+        rid = payload.get("rid")
+        pending = connection.pending.get(rid) if isinstance(rid, str) else None
+        if pending is not None and kind == pending[0]:
+            waiter = pending[1]
+            if not waiter.done():
+                waiter.set_result(payload)
+        elif kind.startswith(("evt:", "res:")):
+            if connection.events.full():
+                connection.events.get_nowait()
+                connection.events.task_done()
+            connection.events.put_nowait(MachineEvent(kind, deepcopy(payload)))
 
     def _require_connection(self) -> Connection:
         connection = self._connection
@@ -291,7 +314,14 @@ class Transport:
         if connection is not self._connection or connection.failure is not None:
             raise GaggiMateConnectionError("GaggiMate connection is no longer active")
         try:
-            await connection.websocket.send_json(message)
+            async with asyncio.timeout(_SEND_TIMEOUT):
+                await connection.websocket.send_json(message)
+        except TimeoutError as err:
+            # The frame may already be on the wire. Fail the stream, never replay commands.
+            failure = GaggiMateTimeoutError("Timed out sending GaggiMate message; delivery unknown")
+            connection.failure = failure
+            self._mark_closed(connection)
+            raise failure from err
         except (ClientError, OSError) as err:
             raise GaggiMateConnectionError("Could not send GaggiMate message") from err
 

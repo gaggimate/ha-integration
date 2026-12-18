@@ -45,6 +45,18 @@ class MachineDetailsTests(unittest.TestCase):
         self.assertEqual(snapshot.firmware.update_channel, "nightly")
         self.assertTrue(snapshot.firmware.display_update_available)
 
+    def test_legacy_weight_and_explicit_inactive_source(self) -> None:
+        """Only fall back to Bluetooth weight when no source was reported."""
+        fields: dict[str, object] = {"bc": True, "cw": 18}
+        firmware = FirmwareStatus({}, None, None, False)
+        legacy = DeviceSnapshot(MachineStatus(), fields, {}, None, firmware)
+        self.assertEqual(legacy.details.weight_g, 18)
+        inactive = DeviceSnapshot(
+            MachineStatus(), {**fields, "scaleSource": "inactive"}, {}, None, firmware
+        )
+        self.assertEqual(inactive.details.scale_source, "inactive")
+        self.assertIsNone(inactive.details.weight_g)
+
     def test_invalid_and_unsupported_measurements(self) -> None:
         """Do not surface sentinels, disconnected scales or unsupported readings."""
         snapshot = DeviceSnapshot(

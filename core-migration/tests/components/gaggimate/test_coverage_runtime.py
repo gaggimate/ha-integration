@@ -31,7 +31,8 @@ async def test_warning_changes_and_duplicate_samples(
     )
     assert entity_id is not None
     state = hass.states.get(entity_id)
-    assert state is not None and state.state == "active"
+    assert state is not None
+    assert state.state == "active"
     assert state.attributes["severity_level"] == 2
 
     listener = Mock()
@@ -46,7 +47,8 @@ async def test_warning_changes_and_duplicate_samples(
     finally:
         remove()
     state = hass.states.get(entity_id)
-    assert state is not None and state.state == "inactive"
+    assert state is not None
+    assert state.state == "inactive"
     assert "severity_level" not in state.attributes
 
 

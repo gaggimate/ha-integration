@@ -1,5 +1,6 @@
 """Validate built distributions and block unprepared public releases."""
 
+import hashlib
 import json
 import os
 import tarfile
@@ -48,3 +49,6 @@ if os.getenv("GITHUB_EVENT_NAME") == "release":
     repo = os.environ["GITHUB_REPOSITORY"]
     if project["urls"]["Repository"].lower() != f"https://github.com/{repo}".lower():
         raise SystemExit("Package repository URL must match the publishing repository")
+
+# Pin the exact local artifact for the offline installation test, outside dist/.
+print(f"{wheel.as_posix()} --hash=sha256:{hashlib.sha256(wheel.read_bytes()).hexdigest()}")

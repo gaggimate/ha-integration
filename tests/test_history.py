@@ -62,9 +62,9 @@ class HistoryTests(DeviceTestCase):
                 self.fail(f"Unexpected command: {message.type}")
 
         client = await self.command_device(stream, index=b"broken")
-        async with client:
+        async with asyncio.timeout(2), client:
             with self.assertRaises(GaggiMateDeviceError):
-                await asyncio.wait_for(client.fetch_history(), 2)
+                await client.fetch_history()
 
     async def test_notes_require_an_explicit_result(self) -> None:
         """Never interpret an incomplete reply as permission to trim a shot."""

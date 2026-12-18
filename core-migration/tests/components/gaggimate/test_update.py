@@ -89,7 +89,8 @@ async def test_channel_controls(
     check = registry.async_get_entity_id(
         Platform.BUTTON, DOMAIN, f"{setup_machine.entry_id}_check_for_updates"
     )
-    assert channel and check
+    assert channel
+    assert check
     with (
         patch.object(
             mock_client, "set_update_channel", new_callable=AsyncMock, create=True

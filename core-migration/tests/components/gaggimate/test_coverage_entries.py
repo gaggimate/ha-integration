@@ -71,7 +71,8 @@ async def test_unknown_registry_prefix(
         assert entry.version == 2
         assert CONF_LEGACY_HOST not in entry.data
     saved = registry.async_get(row.entity_id)
-    assert saved is not None and saved.unique_id == row.unique_id
+    assert saved is not None
+    assert saved.unique_id == row.unique_id
 
 
 async def test_independent_legacy_machines(

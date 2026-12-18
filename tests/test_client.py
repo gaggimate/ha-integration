@@ -173,6 +173,6 @@ class ClientTests(DeviceTestCase):
             await ws.close()
 
         client = await self.command_device(stream)
-        async with client:
+        async with asyncio.timeout(2), client:
             with self.assertRaises(GaggiMateConnectionError):
-                await asyncio.wait_for(client.list_profiles(), timeout=2)
+                await client.list_profiles()

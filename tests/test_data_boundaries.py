@@ -4,7 +4,15 @@ import unittest
 from struct import pack
 from unittest.mock import patch
 
-from aiohttp import ClientError, ClientSession, web
+from aiohttp import (
+    ClientError,
+    ClientPayloadError,
+    ClientSession,
+    ClientTimeout,
+    ConnectionTimeoutError,
+    SocketTimeoutError,
+    web,
+)
 from yarl import URL
 
 from gaggimate_client import (
@@ -128,13 +136,15 @@ class HistoryBoundaryTests(unittest.TestCase):
     def test_binary_format(self) -> None:
         """Reject each unsupported header field and incomplete final entries."""
         for magic, version, size in ((b"BAD!", 1, 128), (b"SIDX", 2, 128), (b"SIDX", 1, 127)):
+            header = pack("<4sHHI20x", magic, version, size, 0)
             with (
                 self.subTest(magic=magic, version=version, size=size),
                 self.assertRaisesRegex(GaggiMateDeviceError, "Unsupported shot index format"),
             ):
-                parse_shot_index(pack("<4sHHI20x", magic, version, size, 0))
+                parse_shot_index(header)
+        truncated = pack("<4sHHI20x", b"SIDX", 1, 128, 1) + bytes(127)
         with self.assertRaisesRegex(GaggiMateDeviceError, "Shot index is truncated"):
-            parse_shot_index(pack("<4sHHI20x", b"SIDX", 1, 128, 1) + bytes(127))
+            parse_shot_index(truncated)
 
     def test_invalid_legacy_records(self) -> None:
         """Reject non-lists, non-records and ambiguous identifiers."""
@@ -202,11 +212,30 @@ class HttpBoundaryTests(DeviceTestCase):
         with self.assertRaisesRegex(GaggiMateDeviceError, "/api/scales/info response is too large"):
             await client.fetch_scale_info()
 
+    async def test_download_limits_respect_session(self) -> None:
+        """Apply missing bounds without weakening a caller's shorter deadlines."""
+        policy = ClientTimeout(total=12, connect=2, sock_connect=30, sock_read=None)
+        async with ClientSession(timeout=policy) as session:
+            url = URL("https://device.invalid/api/history/index.bin")
+            with patch.object(ClientSession, "get") as get:
+                get.return_value.__aenter__.return_value.status = 404
+                self.assertIsNone(await download(session, url, limit=1024))
+            get.assert_called_once_with(
+                url,
+                allow_redirects=False,
+                raise_for_status=False,
+                timeout=ClientTimeout(total=12, connect=2, sock_connect=5, sock_read=10),
+            )
+            self.assertIs(session.timeout, policy)
+
     async def test_download_errors(self) -> None:
         """Preserve the underlying cause and identify the failing endpoint."""
         url = URL("https://device.invalid/api/scales/info")
         for cause, expected in (
             (TimeoutError(), GaggiMateTimeoutError),
+            (ConnectionTimeoutError(), GaggiMateTimeoutError),
+            (SocketTimeoutError(), GaggiMateTimeoutError),
+            (ClientPayloadError(), GaggiMateConnectionError),
             (ClientError(), GaggiMateConnectionError),
             (OSError(), GaggiMateConnectionError),
         ):

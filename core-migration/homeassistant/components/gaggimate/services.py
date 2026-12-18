@@ -60,6 +60,33 @@ def _shot_order(shot: ShotRecord) -> tuple[int, int]:
     return shot.timestamp, shot_id
 
 
+async def _async_unannotated_shots(
+    client: GaggiMateClient, machine: str, history: list[ShotRecord]
+) -> tuple[list[ShotRecord], bool]:
+    """Return eligible shots and whether any notes could not be read."""
+    failed = False
+    # Index flags are not reliable for notes without a rating.
+    candidates: list[ShotRecord] = []
+    for shot in history:
+        try:
+            notes = await client.get_history_notes(shot.id)
+        except GaggiMateError as err:
+            _LOGGER.warning(
+                "Could not read notes for shot %s on %s; keeping it: %s",
+                shot.id,
+                machine,
+                err,
+            )
+            failed = True
+            continue
+        if not shot.rating and all(
+            notes.get(field) in (None, "", 0) for field in _ANNOTATION_FIELDS
+        ):
+            candidates.append(shot)
+
+    return candidates, failed
+
+
 async def _async_trim_machine(
     client: GaggiMateClient, machine: str, max_shots: int, keep_annotated: bool
 ) -> bool:
@@ -82,24 +109,7 @@ async def _async_trim_machine(
     failed = False
     candidates = history
     if keep_annotated:
-        # Index flags are not reliable for notes without a rating.
-        candidates = []
-        for shot in history:
-            try:
-                notes = await client.get_history_notes(shot.id)
-            except GaggiMateError as err:
-                _LOGGER.warning(
-                    "Could not read notes for shot %s on %s; keeping it: %s",
-                    shot.id,
-                    machine,
-                    err,
-                )
-                failed = True
-            else:
-                if not shot.rating and all(
-                    notes.get(field) in (None, "", 0) for field in _ANNOTATION_FIELDS
-                ):
-                    candidates.append(shot)
+        candidates, failed = await _async_unannotated_shots(client, machine, history)
 
     for index, shot in enumerate(candidates[:-max_shots], start=1):
         try:

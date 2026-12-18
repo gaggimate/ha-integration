@@ -1,9 +1,17 @@
 """Transport lifecycle, malformed input, request failures and OTA refreshes."""
 
 import asyncio
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
-from aiohttp import ClientError, WSMessage, WSMsgType, web
+from aiohttp import (
+    ClientConnectorDNSError,
+    ClientConnectorError,
+    ClientError,
+    WSMessage,
+    WSMsgType,
+    WSServerHandshakeError,
+    web,
+)
 
 from gaggimate_client import (
     GaggiMateClient,
@@ -35,6 +43,23 @@ class TransportErrorTests(DeviceTestCase):
             with self.assertRaisesRegex(ValueError, "Timeouts"):
                 GaggiMateClient("machine", status_timeout=timeout, session=self.session)
 
+    async def test_connect_errors_identify_failure_stage(self) -> None:
+        """Preserve the aiohttp cause without including potentially sensitive URLs."""
+        client = GaggiMateClient("machine", session=self.session)
+        for cause, message in (
+            (ClientConnectorDNSError(Mock(), OSError("dns")), "resolve"),
+            (ClientConnectorError(Mock(), OSError("refused")), "establish"),
+            (WSServerHandshakeError(Mock(), (), status=404), "HTTP 404"),
+            (OSError("offline"), "Could not connect"),
+        ):
+            with (
+                self.subTest(message=message),
+                patch.object(self.session, "ws_connect", side_effect=cause),
+                self.assertRaisesRegex(GaggiMateConnectionError, message) as caught,
+            ):
+                await client.__aenter__()
+            self.assertIs(caught.exception.__cause__, cause)
+
     async def test_connect_timeout_retry_and_double_open(self) -> None:
         """A failed handshake releases the opening guard but an active client does not."""
         client = await self.start_device(silent)
@@ -60,8 +85,9 @@ class TransportErrorTests(DeviceTestCase):
         """Check both the waiting deadline and stale data at iterator creation."""
         client = await self.start_device(silent, status_timeout=0.03)
         async with asyncio.timeout(2), client:
+            snapshots = client.snapshots()
             with self.assertRaisesRegex(GaggiMateTimeoutError, "status"):
-                await anext(client.snapshots())
+                await anext(snapshots)
 
         async def once(ws: web.WebSocketResponse) -> None:
             await ws.send_json({"tp": "evt:status", "m": 1})
@@ -71,8 +97,9 @@ class TransportErrorTests(DeviceTestCase):
         async with asyncio.timeout(2), client:
             await anext(client.snapshots())
             await asyncio.sleep(0.08)
+            snapshots = client.snapshots()
             with self.assertRaisesRegex(GaggiMateTimeoutError, "status"):
-                await anext(client.snapshots())
+                await anext(snapshots)
             with self.assertRaisesRegex(GaggiMateDeviceError, "stale"):
                 await client.set_mode(0)
 
@@ -109,6 +136,31 @@ class TransportErrorTests(DeviceTestCase):
                         self.assertIs(caught.exception.__cause__, failure)
                     with self.assertRaisesRegex(GaggiMateConnectionError, "no longer active"):
                         await client._send(connection, {"tp": "req:scale:tare"})  # pyright: ignore[reportPrivateUsage]
+
+    async def test_stalled_write_invalidates_stream_without_retry(self) -> None:
+        """Both direct and acknowledged commands fail when delivery is uncertain."""
+        client = await self.start_device(silent)
+
+        async def stall(_: object) -> None:
+            await asyncio.Event().wait()
+
+        for command in (client.tare_scale, client.stop_flush):
+            async with asyncio.timeout(2), client:
+                connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+                with (
+                    patch("gaggimate_client._transport._SEND_TIMEOUT", 0.02),
+                    patch.object(connection.websocket, "send_json", side_effect=stall) as send,
+                ):
+                    waiter = asyncio.create_task(client.next_event())
+                    with self.assertRaisesRegex(GaggiMateTimeoutError, "delivery unknown"):
+                        await command()
+                    with self.assertRaises(GaggiMateTimeoutError):
+                        await waiter
+                    with self.assertRaises(GaggiMateConnectionError):
+                        await client.tare_scale()
+                    send.assert_awaited_once()
+                self.assertFalse(connection.pending)
+        self.assertFalse(self.session.closed)
 
     async def test_failed_request_send_cleans_up_and_allows_retry(self) -> None:
         """A write failure before waiting must not leave a pending request."""

@@ -107,6 +107,60 @@ class MachineDetails:
     warnings: tuple[MachineWarning, ...]
 
 
+def _activity(mode: int | None, grinding: bool | None, process: dict[str, object]) -> str | None:
+    active = _flag(process.get("a"))
+    phase = process.get("s")
+    if grinding or (active and phase == "grind"):
+        return "grinding"
+    if active:
+        if mode == 2:
+            return "steaming"
+        if mode == 3:
+            return "pouring_water"
+        if phase in ("brew", "infusion"):
+            return "brewing"
+    return "idle" if mode is not None else None
+
+
+def _scale_reading(
+    fields: dict[str, object], connected: bool | None
+) -> tuple[str | None, float | None]:
+    source = _text(fields.get("scaleSource"))
+    if source in ("hardware", "bluetooth", "estimation"):
+        return source, _number(fields.get("cw"))
+    if source == "inactive":
+        return source, None
+    if "scaleSource" not in fields and connected:
+        return None, _number(fields.get("cw"))
+    return None, None
+
+
+def _controller_error(state: str | None, code: int | None) -> bool | None:
+    if state is None and code is None:
+        return None
+    return bool(code) or state in ("error", "mismatch")
+
+
+def _seconds(value: object) -> float | None:
+    milliseconds = _number(value)
+    return milliseconds / 1000 if milliseconds is not None else None
+
+
+def _puck_resistance(value: object) -> float | None:
+    resistance = _number(value)
+    return resistance if resistance is not None and 0 < resistance < 100 else None
+
+
+def _link_metrics(fields: dict[str, object]) -> tuple[str | None, int | None, int | None]:
+    link = _text(fields.get("lnk"))
+    latency = _integer(fields.get("lat"))
+    return (
+        link if link in ("ble", "uart", "none") else None,
+        (_integer(fields.get("rssi")) or None) if link == "ble" else None,
+        latency if latency is not None and latency >= 0 else None,
+    )
+
+
 def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
     """Normalize wire values and suppress firmware sentinel measurements."""
     mode = _integer(fields.get("m"))
@@ -116,30 +170,13 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
     error_code = _integer(system.get("c"))
     process = _object(fields.get("process"))
     grinding = _flag(fields.get("gact"))
-    phase = process.get("s")
-    activity = "idle" if mode is not None else None
-    if grinding or (_flag(process.get("a")) and phase == "grind"):
-        activity = "grinding"
-    elif _flag(process.get("a")):
-        if mode == 2:
-            activity = "steaming"
-        elif mode == 3:
-            activity = "pouring_water"
-        elif phase in ("brew", "infusion"):
-            activity = "brewing"
     connected = _flag(fields.get("bc"))
-    source = _text(fields.get("scaleSource"))
-    has_weight = source in ("hardware", "bluetooth", "estimation") or (
-        "scaleSource" not in fields and connected is True
-    )
-    link = _text(fields.get("lnk"))
-    latency = _integer(fields.get("lat"))
-    resistance = _number(fields.get("pkr"))
-    dimming = _flag(fields.get("cd")) is True
-    puck_metrics = dimming and _flag(fields.get("cp")) is True
+    source, weight = _scale_reading(fields, connected)
+    link, rssi, latency = _link_metrics(fields)
+    dimming = _flag(fields.get("cd"))
+    puck = fields if dimming and _flag(fields.get("cp")) else {}
     dual_boiler = _flag(fields.get("db"))
-    grind_duration = _number(fields.get("gtd"))
-    elapsed = _number(process.get("e"))
+    steam = fields if dual_boiler else {}
     tank_ok = _flag(fields.get("tlo"))
     battery = _integer(fields.get("sbat"))
     return MachineDetails(
@@ -150,7 +187,7 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
         steam_active=_flag(fields.get("sa")),
         grinding=grinding,
         grind_by_weight=_flag(fields.get("gt")),
-        grind_duration_s=grind_duration / 1000 if grind_duration is not None else None,
+        grind_duration_s=_seconds(fields.get("gtd")),
         grind_weight_g=_number(fields.get("gtv")),
         target_temperature_c=_number(fields.get("tt")),
         selected_profile_id=_text(fields.get("puid")),
@@ -160,24 +197,20 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
         pump_flow_ml_s=_number(fields.get("fl")),
         heater_power=0 if mode == 0 else _number(fields.get("hp")),
         pump_power=_number(fields.get("pw")),
-        puck_resistance=(
-            resistance if puck_metrics and resistance is not None and 0 < resistance < 100 else None
-        ),
-        puck_flow_ml_s=_number(fields.get("pf")) if puck_metrics else None,
+        puck_resistance=_puck_resistance(puck.get("pkr")),
+        puck_flow_ml_s=_number(puck.get("pf")),
         target_flow_ml_s=(_number(fields.get("tf")) or None) if dimming else None,
-        water_pumped_ml=_number(fields.get("wp")) if puck_metrics else None,
-        steam_temperature_c=_number(fields.get("cst")) if dual_boiler else None,
-        target_steam_temperature_c=(_number(fields.get("tst")) or None) if dual_boiler else None,
-        activity=activity,
+        water_pumped_ml=_number(puck.get("wp")),
+        steam_temperature_c=_number(steam.get("cst")),
+        target_steam_temperature_c=_number(steam.get("tst")) or None,
+        activity=_activity(mode, grinding, process),
         process_phase=_text(process.get("l")),
-        elapsed_seconds=elapsed / 1000 if elapsed is not None else None,
+        elapsed_seconds=_seconds(process.get("e")),
         shot_target_g=_number(fields.get("tw")),
         shot_progress_g=_number(process.get("pp")) if process.get("tt") == "volumetric" else None,
         scale_connected=connected,
-        scale_source=source
-        if source in ("hardware", "bluetooth", "estimation", "inactive")
-        else None,
-        weight_g=_number(fields.get("cw")) if has_weight else None,
+        scale_source=source,
+        weight_g=weight,
         scale_battery=battery if battery is not None and 0 <= battery <= 100 else None,
         tank_level=_number(fields.get("wl")),
         tank_distance_mm=_number(fields.get("tof")),
@@ -188,14 +221,10 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
         system_state=system_state,
         system_message=_text(system.get("m")),
         error_code=error_code,
-        controller_error=(
-            bool(error_code) or system_state in ("error", "mismatch")
-            if system_state is not None or error_code is not None
-            else None
-        ),
-        link_type=link if link in ("ble", "uart", "none") else None,
-        link_rssi=(_integer(fields.get("rssi")) or None) if link == "ble" else None,
-        link_latency_ms=latency if latency is not None and latency >= 0 else None,
+        controller_error=_controller_error(system_state, error_code),
+        link_type=link,
+        link_rssi=rssi,
+        link_latency_ms=latency,
         link_retransmits=_integer(fields.get("rtx")),
         update_available=_flag(fields.get("up")),
         warnings=decode_warnings(fields.get("warn")),

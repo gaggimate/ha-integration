@@ -16,6 +16,11 @@ PYTHONPATH=../../core ../../core/.venv-gaggimate/bin/python -B run_tests.py --ad
 
 Omit `--adapter-coverage` to skip the 95% combined statement and branch coverage check for the adapter. This loads the local client and a temporary copy of this adapter, using `strings.json` as English test translations. It does not modify Core or validate generated files. Run Hassfest, translation generation and the native test suite again in the Core checkout before submission.
 
+## SonarCloud findings on Home Assistant hooks
+
+- `python:S1172`: Home Assistant supplies `config` to `async_setup` even for config-entry-only integrations. It also supplies `hass` to `async_get_config_entry_diagnostics` and all eight platform `async_setup_entry` hooks, which use the entry's runtime data instead. Keep the parameter names and positions for caller compatibility.
+- `python:S7503`: Home Assistant awaits `async_setup`, `async_migrate_entry` and `async_get_config_entry_diagnostics`. Service registration, registry checks and reading cached diagnostics currently need no I/O. Keep these hooks as coroutines without adding artificial suspension points.
+
 ## Add or remove a machine
 
 1. Connect the machine to a network reachable from Home Assistant and confirm its web interface is accessible.

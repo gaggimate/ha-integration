@@ -112,10 +112,17 @@ def _scale_connection(coordinator: GaggiMateCoordinator) -> str | None:
 
 def _warning(key: str, firmware_key: str) -> GaggiMateSensorDescription:
     def read(coordinator: GaggiMateCoordinator) -> str | None:
-        for warning in coordinator.state.warnings:
-            if warning.key == firmware_key and warning.active is not None:
-                return "active" if warning.active else "inactive"
-        return None
+        active = next(
+            (
+                warning.active
+                for warning in coordinator.state.warnings
+                if warning.key == firmware_key and warning.active is not None
+            ),
+            None,
+        )
+        if active is None:
+            return None
+        return "active" if active else "inactive"
 
     def attributes(coordinator: GaggiMateCoordinator) -> Mapping[str, object]:
         for warning in coordinator.state.warnings:

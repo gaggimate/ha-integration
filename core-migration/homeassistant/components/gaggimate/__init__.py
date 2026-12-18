@@ -37,25 +37,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> None:
-    """Keep the registry namespace used by either version-one implementation."""
-    if entry.version == 2 and entry.minor_version == 1:
-        return
-
-    host = entry.data.get(CONF_HOST)
-    port = entry.data.get(CONF_PORT, DEFAULT_PORT)
-    if (
-        entry.version != 1
-        or not isinstance(host, str)
-        or not host.strip()
-        or CONF_LEGACY_HOST in entry.data
-        or type(port) is not int
-        or not 1 <= port <= 65535
-    ):
-        raise ConfigEntryError(
-            translation_domain=DOMAIN, translation_key="migration_failed"
-        )
-
+def _uses_legacy_ids(
+    hass: HomeAssistant, entry: GaggiMateConfigEntry, host: str
+) -> bool:
+    """Identify the original namespace and reject conflicting registry evidence."""
     # HACS used the literal host, even when Zeroconf set a different unique ID.
     # The first Core prototype instead used entry_id and no unique ID.
     prefixes = {
@@ -82,20 +67,48 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) 
             translation_domain=DOMAIN, translation_key="migration_failed"
         )
 
+    return host in prefixes or (not prefixes and entry.unique_id is not None)
+
+
+def _check_legacy_host(
+    hass: HomeAssistant, entry: GaggiMateConfigEntry, host: str
+) -> None:
+    # HACS omitted the port from entity IDs. Never claim another entry's IDs.
+    for other in hass.config_entries.async_entries(DOMAIN, include_ignore=False):
+        if other.entry_id == entry.entry_id:
+            continue
+        if (
+            other.data.get(CONF_LEGACY_HOST) == host
+            or (other.version == 1 and other.data.get(CONF_HOST) == host)
+            or other.entry_id == host
+        ):
+            raise ConfigEntryError(
+                translation_domain=DOMAIN, translation_key="migration_failed"
+            )
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> None:
+    """Keep the registry namespace used by either version-one implementation."""
+    if entry.version == 2 and entry.minor_version == 1:
+        return
+
+    host = entry.data.get(CONF_HOST)
+    port = entry.data.get(CONF_PORT, DEFAULT_PORT)
+    if (
+        entry.version != 1
+        or not isinstance(host, str)
+        or not host.strip()
+        or CONF_LEGACY_HOST in entry.data
+        or type(port) is not int
+        or not 1 <= port <= 65535
+    ):
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key="migration_failed"
+        )
+
     data = {**entry.data, CONF_PORT: port}
-    if host in prefixes or (not prefixes and entry.unique_id is not None):
-        # HACS omitted the port from entity IDs. Never claim another entry's IDs.
-        for other in hass.config_entries.async_entries(DOMAIN, include_ignore=False):
-            if other.entry_id == entry.entry_id:
-                continue
-            if (
-                other.data.get(CONF_LEGACY_HOST) == host
-                or (other.version == 1 and other.data.get(CONF_HOST) == host)
-                or other.entry_id == host
-            ):
-                raise ConfigEntryError(
-                    translation_domain=DOMAIN, translation_key="migration_failed"
-                )
+    if _uses_legacy_ids(hass, entry, host):
+        _check_legacy_host(hass, entry, host)
         data[CONF_LEGACY_HOST] = host
     hass.config_entries.async_update_entry(entry, data=data, version=2, minor_version=1)
 

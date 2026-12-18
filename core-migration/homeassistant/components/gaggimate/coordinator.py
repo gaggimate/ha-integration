@@ -98,17 +98,13 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
                         metadata.cancel()
                         await asyncio.gather(events, metadata, return_exceptions=True)
 
-            except GaggiMateError as err:
-                if not first_sample.done():
-                    first_sample.set_exception(err)
-                    return
-                self.async_set_update_error(err)
             except Exception as err:
                 if not first_sample.done():
                     first_sample.set_exception(err)
                     return
                 self.async_set_update_error(err)
-                raise
+                if not isinstance(err, GaggiMateError):
+                    raise
             else:
                 self.async_set_update_error(
                     GaggiMateConnectionError("GaggiMate status stream closed")

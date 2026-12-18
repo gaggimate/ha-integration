@@ -9,13 +9,14 @@ from ._transport import Transport
 from ._update_state import OTA_WATCHDOG_GRACE
 from .exceptions import GaggiMateConnectionError, GaggiMateDeviceError
 
+_OTA_SETTINGS_REQUEST = "req:ota-settings"
 _OTA_START_PENDING = 5.0
 
 
 class FirmwareCommands(Transport):
     async def fetch_update_settings(self) -> None:
         """Request firmware settings, which arrive as a res:ota-settings event."""
-        await self._command("req:ota-settings")
+        await self._command(_OTA_SETTINGS_REQUEST)
 
     def _require_update_idle(self, connection: Connection) -> None:
         if firmware_updating(connection):
@@ -52,7 +53,7 @@ class FirmwareCommands(Transport):
                 raise
             # The start has already been sent; a reboot may interrupt the settings request.
             with suppress(GaggiMateConnectionError):
-                await self._send(connection, {"tp": "req:ota-settings"})
+                await self._send(connection, {"tp": _OTA_SETTINGS_REQUEST})
 
     async def check_for_updates(self, channel: Literal["latest", "nightly"] | None = None) -> None:
         """Check for updates, optionally switching to the requested channel."""
@@ -63,7 +64,7 @@ class FirmwareCommands(Transport):
             if selected not in ("latest", "nightly"):
                 raise GaggiMateDeviceError("Unknown update channel")
             await self._send(
-                connection, {"tp": "req:ota-settings", "update": True, "channel": selected}
+                connection, {"tp": _OTA_SETTINGS_REQUEST, "update": True, "channel": selected}
             )
 
     async def set_update_channel(self, channel: Literal["latest", "nightly"]) -> None:

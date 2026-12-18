@@ -113,9 +113,11 @@ async def test_hacs_registry_migration(
         assert updated.id == device.id
         assert updated.model == "Pro"
         state = hass.states.get(temperature.entity_id)
-        assert state is not None and state.state == "93"
+        assert state is not None
+        assert state.state == "93"
         saved_temperature = entities.async_get(temperature.entity_id)
-        assert saved_temperature is not None and saved_temperature.id == temperature.id
+        assert saved_temperature is not None
+        assert saved_temperature.id == temperature.id
         saved_pressure = entities.async_get(pressure.entity_id)
         assert saved_pressure is not None
         assert saved_pressure.disabled_by is er.RegistryEntryDisabler.USER
@@ -134,7 +136,8 @@ async def test_hacs_registry_migration(
             entity_id = entities.async_get_entity_id(platform, DOMAIN, f"{host}_{key}")
             assert entity_id is not None
             entity = entities.async_get(entity_id)
-            assert entity is not None and entity.device_id == device.id
+            assert entity is not None
+            assert entity.device_id == device.id
         for key in ("temperature_c", "pressure_bar", "tank_level", "scale_connection"):
             assert (
                 entities.async_get_entity_id(Platform.SENSOR, DOMAIN, f"{host}_{key}")

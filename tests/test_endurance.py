@@ -117,7 +117,8 @@ class EnduranceTests(DeviceTestCase):
 
         reader = connection.reader
         refresh = connection.update_refresh
-        assert reader is not None and refresh is not None
+        assert reader is not None
+        assert refresh is not None
         self.assertTrue(reader.done())
         self.assertTrue(refresh.cancelled())
         self.assertTrue(connection.websocket.closed)

@@ -36,6 +36,12 @@ starts with an empty snapshot. The client does not retry automatically: the call
 handles availability and reconnects. Close an iterator explicitly when stopping early
 if the connection will remain open. The telemetry and event queues each retain at most 64 items.
 
+A WebSocket write times out after five seconds. Delivery is then uncertain: close the client,
+reconnect and check the machine before taking further action. Never automatically replay
+control commands. HTTP downloads have a 30-second total limit, with separate bounds for
+connection acquisition (10 s), socket connection (5 s) and read inactivity (10 s). Shorter
+session limits are preserved.
+
 ## Device API
 
 - `status_updates()` yields typed temperature and pressure snapshots. `status_fields` exposes

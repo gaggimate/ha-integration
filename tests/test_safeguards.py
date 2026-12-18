@@ -100,7 +100,8 @@ class SafeguardTests(DeviceTestCase):
         connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
         connection.update_pending_until = asyncio.get_running_loop().time() - 1
         connection.update_grace_until = asyncio.get_running_loop().time() + 40
-        previous = connection.update_pending_until, connection.update_grace_until
+        previous_pending = connection.update_pending_until
+        previous_grace = connection.update_grace_until
         for error, expected in (
             (OSError(), GaggiMateConnectionError),
             (asyncio.CancelledError(), asyncio.CancelledError),
@@ -110,9 +111,8 @@ class SafeguardTests(DeviceTestCase):
                 self.assertRaises(expected),
             ):
                 await client.start_firmware_update("both")
-            self.assertEqual(
-                (connection.update_pending_until, connection.update_grace_until), previous
-            )
+            self.assertEqual(connection.update_pending_until, previous_pending)
+            self.assertEqual(connection.update_grace_until, previous_grace)
         self.assertFalse((await anext(client.snapshots())).firmware.updating)
 
     async def test_silent_ota_extends_already_waiting_watchdog(self) -> None:
