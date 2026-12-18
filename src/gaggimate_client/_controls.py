@@ -148,8 +148,7 @@ class MachineControls(Transport):
 
     async def set_steam_heater(self, enabled: bool) -> None:
         """Toggle the steam heater only when the reported or pending state differs."""
-        if type(enabled) is not bool:
-            raise ValueError("enabled must be a boolean")
+        _validate_enabled(enabled)
         connection = self._require_connection()
         async with connection.control_lock:
             self._require_fresh_status(connection)
@@ -172,8 +171,7 @@ class MachineControls(Transport):
 
     async def set_grinding(self, enabled: bool) -> None:
         """Start or stop grinding without interrupting a brew or other process."""
-        if type(enabled) is not bool:
-            raise ValueError("enabled must be a boolean")
+        _validate_enabled(enabled)
         connection = self._require_connection()
         self._require_fresh_status(connection)
         active = connection.fields.get("gact")
@@ -192,8 +190,7 @@ class MachineControls(Transport):
 
     async def set_grind_by_weight(self, enabled: bool) -> None:
         """Select a weight-based or time-based grind target."""
-        if type(enabled) is not bool:
-            raise ValueError("enabled must be a boolean")
+        _validate_enabled(enabled)
         connection = self._require_connection()
         async with connection.control_lock:
             self._require_fresh_status(connection)
@@ -252,6 +249,11 @@ class MachineControls(Transport):
                     await connection.change.wait()
         except TimeoutError:
             return
+
+
+def _validate_enabled(enabled: bool) -> None:
+    if type(enabled) is not bool:
+        raise ValueError("enabled must be a boolean")
 
 
 def _numeric(value: object) -> float | None:

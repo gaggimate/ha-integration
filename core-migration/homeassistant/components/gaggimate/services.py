@@ -111,6 +111,21 @@ async def _async_trim_machine(
         return True
 
 
+async def _async_trim_candidates(
+    client: GaggiMateClient, machine: str, history: list[ShotRecord], generation: int
+) -> tuple[list[ShotRecord], bool]:
+    """Exclude protected shots before applying the retention limit."""
+    candidates = []
+    failed = False
+    for shot in history:
+        eligible = await _async_unannotated(client, machine, shot, generation)
+        if eligible:
+            candidates.append(shot)
+        elif eligible is None:
+            failed = True
+    return candidates, failed
+
+
 async def _async_trim_history(
     client: GaggiMateClient,
     machine: str,
@@ -129,15 +144,12 @@ async def _async_trim_history(
         return True
 
     history.sort(key=_shot_order)
+    candidates = history
     failed = False
-    candidates = []
-    for shot in history:
-        if keep_annotated:
-            eligible = await _async_unannotated(client, machine, shot, generation)
-            if not eligible:
-                failed |= eligible is None
-                continue
-        candidates.append(shot)
+    if keep_annotated:
+        candidates, failed = await _async_trim_candidates(
+            client, machine, history, generation
+        )
 
     for index, shot in enumerate(candidates[:-max_shots], start=1):
         # Notes may have changed while we scanned the remaining shots.

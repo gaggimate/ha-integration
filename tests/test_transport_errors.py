@@ -95,18 +95,22 @@ class TransportErrorTests(DeviceTestCase):
     async def test_close_timeout_preserves_original_failure(self) -> None:
         """A slow close must not mask a caller error or close its shared session."""
         client = await self.start_device(silent)
+
+        async def fail_while_connected() -> None:
+            async with client:
+                socket = client.connection.websocket
+                close = socket.close
+
+                async def delayed_close() -> None:
+                    await close()
+                    raise TimeoutError
+
+                self.enterContext(patch.object(socket, "close", delayed_close))
+                raise RuntimeError("caller failed")
+
         async with asyncio.timeout(2):
             with self.assertRaisesRegex(RuntimeError, "caller failed"):
-                async with client:
-                    socket = client.connection.websocket
-                    close = socket.close
-
-                    async def delayed_close() -> None:
-                        await close()
-                        raise TimeoutError
-
-                    self.enterContext(patch.object(socket, "close", delayed_close))
-                    raise RuntimeError("caller failed")
+                await fail_while_connected()
         self.assertFalse(client.connected)
         self.assertFalse(self.session.closed)
 
@@ -212,8 +216,9 @@ class TransportErrorTests(DeviceTestCase):
                 await client.tare_scale()
             self.assertFalse(client.connected)
             self.assertEqual(client.connection_generation, 1)
+            updates = client.status_updates()
             with self.assertRaises(GaggiMateTimeoutError):
-                await anext(client.status_updates())
+                await anext(updates)
             with self.assertRaises(GaggiMateTimeoutError):
                 await client.next_event()
             await connection.events.join()
