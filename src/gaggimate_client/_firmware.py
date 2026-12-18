@@ -6,7 +6,7 @@ from typing import Literal
 
 from ._state import Connection, firmware_updating, process_active
 from ._transport import Transport
-from ._update_state import OTA_WATCHDOG_GRACE
+from ._update_state import OTA_WATCHDOG_GRACE, reset_finished_update
 from .exceptions import GaggiMateConnectionError, GaggiMateDeviceError
 
 _OTA_SETTINGS_REQUEST = "req:ota-settings"
@@ -37,6 +37,12 @@ class FirmwareCommands(Transport):
                 raise GaggiMateDeviceError("GaggiMate is busy or its status is unknown")
             now = asyncio.get_running_loop().time()
             previous = connection.update_pending_until, connection.update_grace_until
+            previous_run = (
+                connection.update_phase,
+                connection.update_progress,
+                connection.update_flashed,
+            )
+            reset_finished_update(connection)
             pending_until = now + _OTA_START_PENDING
             connection.update_pending_until = pending_until
             connection.update_grace_until = now + OTA_WATCHDOG_GRACE
@@ -49,6 +55,11 @@ class FirmwareCommands(Transport):
                     connection.update_pending_until = previous[0]
                     if connection.update_settings.get("updating") is not True:
                         connection.update_grace_until = previous[1]
+                        (
+                            connection.update_phase,
+                            connection.update_progress,
+                            connection.update_flashed,
+                        ) = previous_run
                     connection.notify_change()
                 raise
             # The start has already been sent; a reboot may interrupt the settings request.

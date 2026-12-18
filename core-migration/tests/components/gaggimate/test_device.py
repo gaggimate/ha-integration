@@ -1,9 +1,11 @@
 """Test registration of GaggiMate firmware metadata."""
 
+from unittest.mock import patch
+
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.components.gaggimate.const import DOMAIN
+from homeassistant.components.gaggimate.const import CONF_LEGACY_HOST, DOMAIN
 from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
@@ -59,6 +61,7 @@ async def test_device_metadata_arrives_after_setup(
     ("source", "host", "unique_id"),
     [
         (SOURCE_USER, "Coffee.Local.", "Coffee.Local."),
+        (SOURCE_USER, "[2001:db8::4]", "[2001:db8::4]"),
         (SOURCE_ZEROCONF, "192.0.2.4", "coffee.local"),
     ],
 )
@@ -101,13 +104,18 @@ async def test_hacs_registry_migration(
         mock_client.publish(
             93, True, {"hardware": "Pro", "displayUpdateAvailable": False}
         )
-        assert await setup(entry.entry_id)
+        with patch(
+            "homeassistant.components.gaggimate.create_client", return_value=mock_client
+        ) as create:
+            assert await setup(entry.entry_id)
+        create.assert_called_with(hass, host.strip("[]"), 80)
         await hass.async_block_till_done()
         assert entry.version == 2
         assert entry.unique_id == unique_id
         assert entry.title == "Kitchen"
         assert entry.options == {"keep": True}
-        assert entry.data[CONF_HOST] == host
+        assert entry.data[CONF_HOST] == host.strip("[]")
+        assert entry.data[CONF_LEGACY_HOST] == host
         assert entry.data[CONF_PORT] == 80
         [updated] = dr.async_entries_for_config_entry(devices, entry.entry_id)
         assert updated.id == device.id
@@ -143,6 +151,19 @@ async def test_hacs_registry_migration(
                 entities.async_get_entity_id(Platform.SENSOR, DOMAIN, f"{host}_{key}")
                 is None
             )
+
+
+@pytest.mark.parametrize("host", ["[coffee.local]", "[2001:db8::4", "coffee.local/ws"])
+async def test_invalid_migration_endpoint(hass: HomeAssistant, host: str) -> None:
+    """Reject invalid endpoints before committing the new version or defaults."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=1, unique_id=host, data={CONF_HOST: host}
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert entry.version == 1
+    assert entry.data == {CONF_HOST: host}
 
 
 async def test_conflicting_registries(

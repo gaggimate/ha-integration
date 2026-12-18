@@ -57,7 +57,7 @@ Measurements arrive over a local WebSocket. Home Assistant does not poll. Sensor
 - Brew and flush buttons operate the machine. A normal brew request does not override warnings. Confirming a pending brew explicitly overrides them. Flush Stop releases hold-to-flush; it does not shorten a timed flush. Backflush and descaling start buttons are disabled by default.
 - Shot and machine event entities report saved and finished shots, Bluetooth scale disconnects and autotune outcomes.
 - The update entities install the firmware offered by the selected channel. Arbitrary version selection and backup are not supported.
-- The admin-only `gaggimate.trim_shot_history` action permanently deletes old shots from each loaded machine. Set `max_shots` to the number to retain. `keep_annotated` now defaults to `true`, including for existing automations that omit it. Set it to `false` only if you intend to delete annotated shots too. When enabled, annotated shots and shots with unreadable notes are protected and do not count toward the limit.
+- The admin-only `gaggimate.trim_shot_history` action permanently deletes old shots from each loaded machine. Set `max_shots` to the number to retain. `keep_annotated` now defaults to `true`, including for existing automations that omit it. Set it to `false` only if you intend to delete annotated shots too. When enabled, annotated shots and shots with unreadable notes are protected and do not count toward the limit. Notes are checked again before each deletion, but the firmware does not offer an atomic check-and-delete operation. Avoid editing shots during trimming. Losing the connection stops trimming for that machine; completed deletions cannot be undone.
 
 ## Troubleshooting and known limitations
 

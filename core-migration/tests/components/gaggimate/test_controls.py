@@ -163,6 +163,16 @@ async def test_tare_and_command_failure(machine: Machine) -> None:
     await machine.publish({"bc": True, "hs": False})
     assert machine.entity_id(Platform.BUTTON, "tare_scale") is None
     await machine.publish({"hs": True})
+    entity_id = machine.entity_id(Platform.BUTTON, "tare_scale")
+    await machine.publish({"hs": False})
+    assert machine.state(Platform.BUTTON, "tare_scale").state == STATE_UNAVAILABLE
+    with patch.object(
+        machine.client, "tare_scale", new_callable=AsyncMock, create=True
+    ) as tare:
+        await machine.invoke(Platform.BUTTON, "tare_scale", "press")
+        tare.assert_not_awaited()
+    await machine.publish({"hs": True})
+    assert machine.entity_id(Platform.BUTTON, "tare_scale") == entity_id
     with (
         patch.object(
             machine.client,
@@ -201,7 +211,7 @@ async def test_grind_numbers(machine: Machine) -> None:
     """Distinguish millisecond telemetry, second commands and half-gram targets."""
     duration = "grind_target_duration"
     weight = "grind_target_weight"
-    fields: dict[str, object] = {"gt": False, "gtd": 12000, "gtv": 18, "bta": False}
+    fields: dict[str, object] = {"gt": 0, "gtd": 12000, "gtv": 18, "bta": False}
     assert machine.entity_id(Platform.NUMBER, duration) is None
     await machine.publish(fields)
     assert float(machine.state(Platform.NUMBER, duration).state) == 12
@@ -212,7 +222,7 @@ async def test_grind_numbers(machine: Machine) -> None:
         machine.client, "set_grind_target", new_callable=AsyncMock, create=True
     ) as command:
         await machine.invoke(Platform.NUMBER, duration, "set_value", value=15)
-        await machine.publish({**fields, "bta": True, "gt": True})
+        await machine.publish({**fields, "bta": True, "gt": 1})
         assert machine.state(Platform.NUMBER, duration).state == STATE_UNAVAILABLE
         target = machine.state(Platform.NUMBER, weight)
         assert float(target.state) == 18
@@ -239,13 +249,17 @@ async def test_switch_commands(
     else:
         assert machine.entity_id(Platform.SWITCH, key) is None
     fields = {"db": True, "bta": True}
-    await machine.publish({**fields, field: disabled})
+    await machine.publish(
+        {**fields, field: disabled if field == "sa" else int(disabled)}
+    )
     with patch.object(
         machine.client, method, new_callable=AsyncMock, create=True
     ) as command:
         await machine.invoke(Platform.SWITCH, key, "turn_on")
         assert machine.state(Platform.SWITCH, key).state == STATE_OFF
-        await machine.publish({**fields, field: enabled})
+        await machine.publish(
+            {**fields, field: enabled if field == "sa" else int(enabled)}
+        )
         assert machine.state(Platform.SWITCH, key).state == STATE_ON
         await machine.invoke(Platform.SWITCH, key, "turn_off")
         assert command.await_args_list == [call(enabled), call(disabled)]

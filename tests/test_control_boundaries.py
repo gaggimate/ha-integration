@@ -1,19 +1,18 @@
 """Boundary conditions for relative commands, interlocks and OTA starts."""
 
 import asyncio
+import json
 from functools import partial
-from typing import Literal, cast
 from unittest.mock import patch
 
 from aiohttp import web
 
 from gaggimate_client import (
-    GaggiMateClient,
     GaggiMateConnectionError,
     GaggiMateDeviceError,
     GaggiMateTimeoutError,
 )
-from tests._device import DeviceTestCase
+from tests._device import DeviceClient, DeviceTestCase
 
 
 class ControlBoundaryTests(DeviceTestCase):
@@ -21,7 +20,7 @@ class ControlBoundaryTests(DeviceTestCase):
 
     ws: web.WebSocketResponse
 
-    async def open_machine(self, **fields: object) -> GaggiMateClient:
+    async def open_machine(self, **fields: object) -> DeviceClient:
         """Capture actual wire commands and allow the device to change state."""
         self.commands: list[dict[str, object]] = []
 
@@ -44,13 +43,13 @@ class ControlBoundaryTests(DeviceTestCase):
         for mode in (-1, 5, True):
             with self.assertRaises(ValueError):
                 await client.set_mode(mode)
-        invalid = cast(Literal["backflush"], "rinse")
+        options = json.loads('{"cleaning": "rinse", "component": "all"}')
         with self.assertRaises(ValueError):
-            await client.start_cleaning(invalid)
+            await client.start_cleaning(options["cleaning"])
         with self.assertRaises(ValueError):
-            await client.complete_cleaning(invalid)
+            await client.complete_cleaning(options["cleaning"])
         with self.assertRaises(ValueError):
-            await client.start_firmware_update(cast(Literal["both"], "all"))
+            await client.start_firmware_update(options["component"])
         with self.assertRaisesRegex(GaggiMateDeviceError, "channel"):
             await client.check_for_updates()
         await self.ws.send_json({"tp": "evt:status", "sys": {"s": "ready"}})
@@ -67,6 +66,51 @@ class ControlBoundaryTests(DeviceTestCase):
                 {"tp": "req:ota-settings", "update": True, "channel": "latest"},
             ],
         )
+
+    async def test_switches_require_booleans(self) -> None:
+        """Reject non-boolean inputs before issuing any switch commands."""
+        client = await self.open_machine(m=1, sa=False, gact=0, gt=0)
+        for setter in (client.set_grinding, client.set_grind_by_weight, client.set_steam_heater):
+            for invalid in json.loads('["false", null, 2, 0, 1]'):
+                with (
+                    self.subTest(setter=setter.__name__, value=invalid),
+                    self.assertRaises(ValueError),
+                ):
+                    await setter(invalid)
+        await client.set_mode(1)
+        await asyncio.wait_for(client.next_event(), 2)
+        self.assertEqual(self.commands, [{"tp": "req:change-mode", "mode": 1}])
+
+    async def test_temperature_waits_for_reported_target(self) -> None:
+        """Guard duplicate and conflicting requests until the actual target arrives."""
+        client = await self.open_machine(tt=90)
+        async with asyncio.timeout(2):
+            await client.set_temperature(92)
+            await client.next_event()
+            await client.next_event()
+            await client.set_temperature(92)
+            self.assertEqual((await anext(client.snapshots())).details.target_temperature_c, 90)
+            for reading in (91, 92):
+                await self.ws.send_json({"tp": "evt:status", "tt": reading})
+                await self.ws.send_json({"tp": "evt:sync"})
+                await client.next_event()
+                if reading == 91:
+                    await client.set_temperature(92)
+                    with self.assertRaisesRegex(GaggiMateDeviceError, "pending"):
+                        await client.set_temperature(89)
+            await client.set_temperature(91)
+            await client.next_event()
+        self.assertEqual(self.commands, [{"tp": "req:raise-temp"}] * 2 + [{"tp": "req:lower-temp"}])
+
+    async def test_temperature_pending_expires_without_confirmation(self) -> None:
+        """Allow a retry from reported telemetry after the guard expires."""
+        client = await self.open_machine(tt=90)
+        with patch("gaggimate_client._controls._TEMPERATURE_SETTLE", 0):
+            await client.set_temperature(91)
+        await client.set_temperature(91)
+        for _ in range(2):
+            await asyncio.wait_for(client.next_event(), 2)
+        self.assertEqual(self.commands, [{"tp": "req:raise-temp"}] * 2)
 
     async def test_temperature_and_grind_numeric_limits(self) -> None:
         """Reject nonfinite targets, oversized jumps and invalid telemetry."""
@@ -188,7 +232,7 @@ class ControlBoundaryTests(DeviceTestCase):
     async def test_ota_progress_wins_over_send_error(self) -> None:
         """Firmware activity received while sending survives a late socket error."""
         client = await self.open_machine(gact=0)
-        connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+        connection = client.connection
 
         async def interrupted(frame: dict[str, object], _: object) -> None:
             await self.ws.send_json(frame)

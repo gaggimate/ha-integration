@@ -33,7 +33,7 @@ class ShotCommands(Transport):
         url = http_url(self._url, "/api/history/recent.bin").with_query(limit=limit)
         data = await download(self._session, url, limit=32 + 128 * 50)
         if data is not None:
-            return parse_shot_index(data)[:limit]
+            return parse_shot_index(data, newest_first=True)[:limit]
 
         records = await self._fetch_binary_history()
         if records is not None:

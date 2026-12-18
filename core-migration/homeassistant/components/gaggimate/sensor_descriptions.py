@@ -1,6 +1,6 @@
 """Sensor descriptions for GaggiMate telemetry."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from homeassistant.components.sensor import (
@@ -25,7 +25,7 @@ from .coordinator import GaggiMateCoordinator
 
 type Value = float | str | None
 type Reading = Callable[[GaggiMateCoordinator], Value]
-type Attributes = Callable[[GaggiMateCoordinator], Mapping[str, object]]
+type Attributes = Callable[[GaggiMateCoordinator], dict[str, object]]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -124,7 +124,7 @@ def _warning(key: str, firmware_key: str) -> GaggiMateSensorDescription:
             return None
         return "active" if active else "inactive"
 
-    def attributes(coordinator: GaggiMateCoordinator) -> Mapping[str, object]:
+    def attributes(coordinator: GaggiMateCoordinator) -> dict[str, object]:
         for warning in coordinator.state.warnings:
             if warning.key == firmware_key and warning.level is not None:
                 return {"severity_level": warning.level}

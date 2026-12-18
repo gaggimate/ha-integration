@@ -47,5 +47,4 @@ class ProtocolTests(unittest.TestCase):
 
     def test_snapshots_are_immutable(self) -> None:
         """Prevent consumers from mutating a published snapshot."""
-        with self.assertRaises(FrozenInstanceError):
-            MachineStatus().temperature_c = 99  # type: ignore[misc]
+        self.assertRaises(FrozenInstanceError, setattr, MachineStatus(), "temperature_c", 99)

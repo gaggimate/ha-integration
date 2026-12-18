@@ -6,9 +6,25 @@ from collections.abc import Awaitable, Callable
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
-from gaggimate_client import (
-    GaggiMateClient,
-)
+from gaggimate_client import GaggiMateClient
+from gaggimate_client._state import Connection
+
+
+class DeviceClient(GaggiMateClient):
+    """Expose transport hooks for deterministic loopback tests."""
+
+    @property
+    def connection(self) -> Connection:
+        """Capture the active connection, including across reconnects."""
+        return self._require_connection()
+
+    def dispatch_frame(self, payload: dict[str, object]) -> None:
+        """Deliver a frame synchronously without yielding to the reader."""
+        self._dispatch(self.connection, payload)
+
+    async def send_frame(self, connection: Connection, message: dict[str, object]) -> None:
+        """Attempt a write on a previously captured connection."""
+        await self._send(connection, message)
 
 
 class DeviceTestCase(unittest.IsolatedAsyncioTestCase):
@@ -24,7 +40,7 @@ class DeviceTestCase(unittest.IsolatedAsyncioTestCase):
         stream: Callable[[web.WebSocketResponse], Awaitable[None]],
         *,
         status_timeout: float = 1,
-    ) -> GaggiMateClient:
+    ) -> DeviceClient:
         """Start a fake device that sends telemetry and rejects application messages."""
 
         async def handler(request: web.Request) -> web.WebSocketResponse:
@@ -42,7 +58,7 @@ class DeviceTestCase(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(server.close)
         port = server.make_url("/").explicit_port
         assert port is not None
-        return GaggiMateClient(
+        return DeviceClient(
             "127.0.0.1", port=port, session=self.session, status_timeout=status_timeout
         )
 
@@ -52,7 +68,7 @@ class DeviceTestCase(unittest.IsolatedAsyncioTestCase):
         *,
         index: bytes | None = None,
         routes: tuple[web.RouteDef, ...] = (),
-    ) -> GaggiMateClient:
+    ) -> DeviceClient:
         """Start a fake device that can exchange commands and serve a shot index."""
 
         async def handler(request: web.Request) -> web.WebSocketResponse:
@@ -73,4 +89,4 @@ class DeviceTestCase(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(server.close)
         port = server.make_url("/").explicit_port
         assert port is not None
-        return GaggiMateClient("127.0.0.1", port=port, session=self.session)
+        return DeviceClient("127.0.0.1", port=port, session=self.session)

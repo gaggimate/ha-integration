@@ -24,6 +24,16 @@ class FakeClient:
         self.open = False
         self.metadata_requests = 0
 
+    @property
+    def connected(self) -> bool:
+        """Return whether the simulated socket is open."""
+        return self.open
+
+    @property
+    def connection_generation(self) -> int:
+        """Identify the current simulated connection."""
+        return self.connections
+
     async def fetch_update_settings(self) -> None:
         """Record a read-only firmware metadata request."""
         self.metadata_requests += 1

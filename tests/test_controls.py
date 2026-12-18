@@ -123,6 +123,7 @@ class ControlTests(DeviceTestCase):
         """Retain distinct same-label profiles without breaking the existing mapping."""
 
         async def stream(ws: web.WebSocketResponse) -> None:
+            await ws.send_json({"tp": "evt:status", "ct": 91})
             for _ in range(2):
                 request = await ws.receive_json()
                 self.assertEqual(request["tp"], "req:profiles:list")
@@ -134,7 +135,7 @@ class ControlTests(DeviceTestCase):
                         "profiles": [
                             {"id": "brew", "label": "Espresso", "utility": False},
                             {"id": "utility", "label": "Espresso", "utility": True},
-                            {"id": "old", "label": "Classic"},
+                            {"id": "old", "label": "Espresso (brew)"},
                         ],
                     }
                 )
@@ -146,11 +147,19 @@ class ControlTests(DeviceTestCase):
                 [
                     ProfileSummary("brew", "Espresso", False),
                     ProfileSummary("utility", "Espresso", True),
-                    ProfileSummary("old", "Classic"),
+                    ProfileSummary("old", "Espresso (brew)"),
                 ],
             )
             self.assertEqual(
-                await client.list_profiles(), {"Espresso": "utility", "Classic": "old"}
+                (await anext(client.snapshots())).profiles,
+                {
+                    "Espresso (brew)*": "brew",
+                    "Espresso (utility)": "utility",
+                    "Espresso (brew)": "old",
+                },
+            )
+            self.assertEqual(
+                await client.list_profiles(), {"Espresso": "utility", "Espresso (brew)": "old"}
             )
 
     async def test_grind_target_uses_firmware_units_and_waits_for_status(self) -> None:

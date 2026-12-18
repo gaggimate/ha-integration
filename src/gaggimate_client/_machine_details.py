@@ -169,7 +169,7 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
     system_state = _text(system.get("s"))
     error_code = _integer(system.get("c"))
     process = _object(fields.get("process"))
-    grinding = _flag(fields.get("gact"))
+    grinding = _flag(_integer(fields.get("gact")))
     connected = _flag(fields.get("bc"))
     source, weight = _scale_reading(fields, connected)
     link, rssi, latency = _link_metrics(fields)
@@ -186,7 +186,7 @@ def decode_machine_details(fields: dict[str, object]) -> MachineDetails:
         hardware_scale=_flag(fields.get("hs")),
         steam_active=_flag(fields.get("sa")),
         grinding=grinding,
-        grind_by_weight=_flag(fields.get("gt")),
+        grind_by_weight=_flag(_integer(fields.get("gt"))),
         grind_duration_s=_seconds(fields.get("gtd")),
         grind_weight_g=_number(fields.get("gtv")),
         target_temperature_c=_number(fields.get("tt")),

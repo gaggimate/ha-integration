@@ -38,7 +38,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):
     """Select the operating mode."""
 
     _attr_translation_key = "mode_select"
@@ -47,20 +47,20 @@ class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):  # pyright: ignore[rep
         """Initialize the mode select."""
         super().__init__(coordinator, "mode_select")
 
-    @property
     @override
-    def options(self) -> list[str]:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the modes offered by this boiler configuration."""
-        if self.coordinator.state.dual_boiler is True:
-            return [option for option in _MODES if option not in _SINGLE_BOILER_MODES]
-        return list(_MODES)
-
-    @property
-    @override
-    def current_option(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the reported mode if it is selectable."""
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        self._attr_options = [
+            option
+            for option in _MODES
+            if self.coordinator.state.dual_boiler is not True
+            or option not in _SINGLE_BOILER_MODES
+        ]
         mode = self.coordinator.state.mode
-        return next((option for option in self.options if _MODES[option] == mode), None)
+        self._attr_current_option = next(
+            (option for option in self._attr_options if _MODES[option] == mode), None
+        )
 
     @override
     async def async_select_option(self, option: str) -> None:
@@ -68,7 +68,7 @@ class GaggiMateModeSelect(GaggiMateEntity, SelectEntity):  # pyright: ignore[rep
         await self.async_command(self.coordinator.client.set_mode(_MODES[option]))
 
 
-class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):
     """Select a device-provided brew profile by label."""
 
     _attr_translation_key = "profile_select"
@@ -77,23 +77,15 @@ class GaggiMateProfileSelect(GaggiMateEntity, SelectEntity):  # pyright: ignore[
         """Initialize the profile select."""
         super().__init__(coordinator, "profile_select")
 
-    @property
     @override
-    def options(self) -> list[str]:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the device's profile labels."""
-        return list(self.coordinator.snapshot.profiles)
-
-    @property
-    @override
-    def current_option(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Look up the selected profile's label by its ID."""
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        profiles = self.coordinator.snapshot.profiles
+        self._attr_options = list(profiles)
         selected = self.coordinator.state.selected_profile_id
-        return next(
-            (
-                label
-                for label, profile_id in self.coordinator.snapshot.profiles.items()
-                if profile_id == selected
-            ),
+        self._attr_current_option = next(
+            (label for label, profile_id in profiles.items() if profile_id == selected),
             None,
         )
 
@@ -124,18 +116,14 @@ class GaggiMateUpdateChannelSelect(GaggiMateEntity, SelectEntity):
         """Return whether the firmware reports a channel."""
         return self.current_option is not None
 
-    @property
     @override
-    def available(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Prevent channel changes while an update is running."""
-        return super().available and not self.coordinator.snapshot.firmware.updating
-
-    @property
-    @override
-    def current_option(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the reported update channel."""
-        channel = self.coordinator.snapshot.firmware.update_channel
-        return channel if channel in self.options else None
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        firmware = self.coordinator.snapshot.firmware
+        channel = firmware.update_channel
+        self._attr_current_option = channel if channel in self.options else None
+        self._attr_available = self._attr_available and not firmware.updating
 
     @override
     async def async_select_option(self, option: str) -> None:

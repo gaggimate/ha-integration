@@ -1,6 +1,6 @@
 """Binary machine status and warnings for GaggiMate."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
@@ -94,7 +94,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):
     """A binary condition reported by GaggiMate."""
 
     def __init__(
@@ -112,19 +112,14 @@ class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):  # pyright: ig
             return self._description.supported(self.coordinator)
         return self.is_on is not None
 
-    @property
     @override
-    def is_on(self) -> bool | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return whether the condition holds."""
-        return self._description.read(self.coordinator)
-
-    @property
-    @override
-    def extra_state_attributes(self) -> Mapping[str, object] | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the warnings that blocked the current brew start."""
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        self._attr_is_on = self._description.read(self.coordinator)
         if self._description.key != "brew_confirm_pending":
-            return None
-        return {
+            return
+        self._attr_extra_state_attributes = {
             "warnings": [
                 {"key": warning.key, "severity_level": warning.level}
                 for warning in self.coordinator.snapshot.pending_brew_warnings

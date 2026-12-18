@@ -62,6 +62,9 @@ async def test_real_client_lifecycle(
                     "pr": 0,
                     "m": 1,
                     "gact": 0,
+                    "gt": 0,
+                    "bta": True,
+                    "puid": "brew",
                     "tt": 93,
                     "sys": {"s": "ready"},
                     "process": None,
@@ -75,10 +78,22 @@ async def test_real_client_lifecycle(
                         {
                             "tp": "res:profiles:list",
                             "rid": payload["rid"],
-                            "profiles": [],
+                            "profiles": [
+                                {"id": "brew", "label": "Espresso"},
+                                {"id": "utility", "label": "Espresso"},
+                                {"id": "other", "label": "Espresso (brew)"},
+                            ],
                         }
                     )
                     continue
+                if payload["tp"] == "req:profiles:select":
+                    await ws.send_json(
+                        {
+                            "tp": "res:profiles:select",
+                            "rid": payload["rid"],
+                            "success": True,
+                        }
+                    )
                 if payload != {"tp": "req:ota-settings"}:
                     commands.put_nowait(payload)
                     continue
@@ -137,6 +152,38 @@ async def test_real_client_lifecycle(
             )
             assert entity is not None
             return entity
+
+        profile = entity_id("select", "profile_select")
+        await _async_wait_for_state(hass, profile, "Espresso (brew)*")
+        for label, identifier_value in [
+            ("Espresso (utility)", "utility"),
+            ("Espresso (brew)*", "brew"),
+            ("Espresso (brew)", "other"),
+        ]:
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": profile, "option": label},
+                blocking=True,
+            )
+            assert (await commands.get())["id"] == identifier_value
+
+        grind = entity_id("switch", "grind")
+        by_weight = entity_id("switch", "grind_by_weight")
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": grind}, blocking=True
+        )
+        assert await commands.get() == {"tp": "req:grind:activate"}
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": by_weight}, blocking=True
+        )
+        assert await commands.get() == {"tp": "req:change-grind-target", "target": 1}
+        await ws.send_json({"tp": "evt:status", "gact": False, "gt": True})
+        await _async_wait_for_state(hass, grind, STATE_UNAVAILABLE)
+        await _async_wait_for_state(hass, by_weight, STATE_UNAVAILABLE)
+        await ws.send_json({"tp": "evt:status", "gact": 0, "gt": 1})
+        await _async_wait_for_state(hass, grind, "off")
+        await _async_wait_for_state(hass, by_weight, "on")
 
         mode = entity_id("select", "mode_select")
         await hass.services.async_call(

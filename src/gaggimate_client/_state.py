@@ -28,6 +28,7 @@ class Connection:
     )
     reader: asyncio.Task[None] | None = None
     failure: GaggiMateConnectionError | None = None
+    temperature_pending: tuple[float, float] | None = None
     steam_pending: tuple[bool, float] | None = None
     update_pending_until: float = 0
     update_settings: dict[str, object] = field(default_factory=lambda: {})

@@ -41,7 +41,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
     """Install the firmware offered by the device's current update channel."""
 
     _attr_device_class = UpdateDeviceClass.FIRMWARE
@@ -70,10 +70,16 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):  # pyright: ignore[reportI
             or firmware.controller_update_available is not None
         )
 
-    @property
     @override
-    def installed_version(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the installed version or version pair for this target."""
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        self._attr_installed_version = self._installed_version()
+        self._attr_latest_version = self._latest_version()
+        self._attr_in_progress = self.coordinator.snapshot.firmware.updating
+        self._attr_update_percentage = self._update_percentage()
+
+    def _installed_version(self) -> str | None:
         firmware = self.coordinator.snapshot.firmware
         display = firmware.display_version
         controller = firmware.controller_version
@@ -87,9 +93,7 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):  # pyright: ignore[reportI
             return display
         return f"Display {display}, Controller {controller}"
 
-    @property
-    @override
-    def latest_version(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
+    def _latest_version(self) -> str | None:
         """Return the offered version, or the installed version if up to date."""
         firmware = self.coordinator.snapshot.firmware
         flags: tuple[bool | None, ...]
@@ -113,15 +117,7 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):  # pyright: ignore[reportI
         """Honor the channel's offered version regardless of version ordering."""
         return latest_version != installed_version
 
-    @property
-    @override
-    def in_progress(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return whether a device-wide firmware update is running."""
-        return self.coordinator.snapshot.firmware.updating
-
-    @property
-    @override
-    def update_percentage(self) -> int | None:  # pyright: ignore[reportIncompatibleVariableOverride]
+    def _update_percentage(self) -> int | None:
         """Return the percentage for an active phase relevant to this target."""
         firmware = self.coordinator.snapshot.firmware
         if not firmware.updating:

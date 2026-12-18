@@ -1,6 +1,7 @@
 """Decode the private GaggiMate wire format."""
 
 import json
+from collections import Counter
 from enum import Enum
 from math import isfinite
 from typing import cast
@@ -65,8 +66,18 @@ def decode_message(message: str) -> dict[str, object] | None:
 
 
 def parse_profiles(value: object) -> dict[str, str]:
-    """Parse the firmware's profile list into the legacy label mapping."""
-    return {profile.label: profile.id for profile in parse_profile_summaries(value)}
+    """Keep every selectable profile, reserving literal labels before adding IDs."""
+    profiles = parse_profile_summaries(value)
+    counts = Counter(profile.label for profile in profiles)
+    options: dict[str, str] = {}
+    for profile in profiles:
+        label = profile.label
+        if counts[label] > 1:
+            label = f"{label} ({profile.id})"
+            while label in counts or label in options:
+                label += "*"
+        options[label] = profile.id
+    return options
 
 
 def parse_profile_summaries(value: object) -> list[ProfileSummary]:

@@ -32,6 +32,8 @@ def register_services(hass: HomeAssistant) -> None:
 def _add_machine(hass: HomeAssistant, title: str) -> Mock:
     """Add a loaded entry exposing the service's coordinator contract."""
     client = create_autospec(GaggiMateClient, instance=True, spec_set=True)
+    client.connected = True
+    client.connection_generation = 1
     entry = MockConfigEntry(domain=DOMAIN, title=title, state=ConfigEntryState.LOADED)
     entry.runtime_data = SimpleNamespace(client=client)
     entry.add_to_hass(hass)
@@ -77,6 +79,7 @@ async def test_trim_keeps_annotated_and_unchecked_shots(hass: HomeAssistant) -> 
         GaggiMateDeviceError("Unreadable notes"),
         {"rating": 0, "notes": ""},
         {},
+        {},
     ]
 
     with pytest.raises(HomeAssistantError) as exc_info:
@@ -92,8 +95,76 @@ async def test_trim_keeps_annotated_and_unchecked_shots(hass: HomeAssistant) -> 
     assert client.mock_calls == [
         call.fetch_history(),
         *(call.get_history_notes(shot_id) for shot_id in range(1, 8)),
+        call.get_history_notes(6),
         call.delete_history_item(6),
     ]
+
+
+async def test_trim_rechecks_notes(hass: HomeAssistant) -> None:
+    """Protect newly annotated and unreadable shots without skipping other candidates."""
+    client = _add_machine(hass, "Kitchen")
+    client.fetch_history.return_value = [_shot(i, i) for i in range(4)]
+    client.get_history_notes.side_effect = [
+        {},
+        {},
+        {},
+        {},
+        {"notes": "Added during scan"},
+        GaggiMateDeviceError("Unreadable on recheck"),
+        {},
+    ]
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN, GaggiMateService.TRIM_SHOT_HISTORY, {"max_shots": 1}, blocking=True
+        )
+    assert exc_info.value.translation_key == "trim_problems"
+    client.delete_history_item.assert_awaited_once_with(2)
+
+
+@pytest.mark.parametrize("stage", ["offline", "index", "scan", "recheck", "delete"])
+async def test_trim_requires_same_connection(hass: HomeAssistant, stage: str) -> None:
+    """Stop using old IDs even if the same client is already connected again."""
+    client = _add_machine(hass, "Kitchen")
+    client.connected = stage != "offline"
+
+    async def fetch() -> list[ShotRecord]:
+        if stage == "index":
+            client.connection_generation += 1
+        return [_shot(i, i) for i in range(3)]
+
+    async def notes(shot_id: int) -> dict[str, object]:
+        if stage == "scan" and shot_id == 0:
+            client.connected = False
+        if stage == "recheck" and client.get_history_notes.await_count == 4:
+            client.connection_generation += 1
+        return {}
+
+    async def delete(shot_id: int) -> None:
+        if stage == "delete" and shot_id == 0:
+            client.connection_generation += 1
+
+    client.fetch_history.side_effect = fetch
+    client.get_history_notes.side_effect = notes
+    client.delete_history_item.side_effect = delete
+    healthy = _add_machine(hass, "Office")
+    healthy.fetch_history.return_value = []
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            GaggiMateService.TRIM_SHOT_HISTORY,
+            {"max_shots": 1, "keep_annotated": stage != "delete"},
+            blocking=True,
+        )
+    assert exc_info.value.translation_placeholders == {"machines": "Kitchen"}
+    healthy.fetch_history.assert_awaited_once_with()
+    if stage == "offline":
+        client.fetch_history.assert_not_awaited()
+    if stage == "scan":
+        client.get_history_notes.assert_awaited_once_with(0)
+    if stage == "delete":
+        client.delete_history_item.assert_awaited_once_with(0)
+    else:
+        client.delete_history_item.assert_not_awaited()
 
 
 async def test_trim_isolates_machine_failures(hass: HomeAssistant) -> None:

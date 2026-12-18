@@ -10,6 +10,7 @@ from gaggimate_client import (
     GaggiMateDeviceError,
     ShotRecord,
 )
+from gaggimate_client._history import parse_legacy_history
 from tests._device import DeviceTestCase
 
 
@@ -34,6 +35,12 @@ class HistoryTests(DeviceTestCase):
         client = await self.command_device(stream, index=index)
         async with client:
             self.assertEqual(await client.fetch_history(), [ShotRecord(1, 90, 12000, 4, 1)])
+
+    def test_negative_legacy_metadata(self) -> None:
+        """Reject negative numbers before interpreting deletion flags."""
+        for field in ("timestamp", "duration", "rating", "flags"):
+            with self.subTest(field=field), self.assertRaises(GaggiMateDeviceError):
+                parse_legacy_history([{"id": 1, field: -1}])
 
     async def test_legacy_history_on_http_not_found(self) -> None:
         """Fall back to the legacy WebSocket list when the binary index is absent."""
@@ -139,6 +146,31 @@ class HistoryTests(DeviceTestCase):
         )
         expected = ShotRecord(5, 90, 12000, 4, 1, 36.5, "profile", "Espresso", 93.2, 9.1, 1.23)
         self.assertEqual(await client.fetch_recent_shots(1), [expected])
+
+    async def test_recent_revisions_match_full_index(self) -> None:
+        """Resolve updated and deleted records consistently in either wire direction."""
+        entries = [
+            pack("<III2xBB112x", 1, 900, 12000, 1, 1),
+            pack("<III2xBB112x", 2, 91, 12500, 0, 1),
+            pack("<III2xBB112x", 3, 92, 13000, 0, 1),
+            pack("<III2xBB112x", 1, 900, 12000, 4, 1),
+            pack("<III2xBB112x", 3, 92, 13000, 0, 2),
+        ]
+        header = pack("<4sHHI20x", b"SIDX", 1, 128, len(entries))
+
+        async def recent(request: web.Request) -> web.Response:
+            return web.Response(body=header + b"".join(reversed(entries)))
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            async for message in ws:
+                self.fail(f"Unexpected command: {message.type}")
+
+        expected = [ShotRecord(2, 91, 12500, 0, 1), ShotRecord(1, 900, 12000, 4, 1)]
+        for routes in ((), (web.get("/api/history/recent.bin", recent),)):
+            client = await self.command_device(
+                stream, index=header + b"".join(entries), routes=routes
+            )
+            self.assertEqual(await client.fetch_recent_shots(), expected)
 
     async def test_recent_shots_fall_back_to_full_index(self) -> None:
         """Use the newest record from the full index after a recent-endpoint 404."""

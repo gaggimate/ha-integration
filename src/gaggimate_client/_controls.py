@@ -14,6 +14,7 @@ _GRIND_TARGET_TIMEOUT = 60
 _GRIND_TARGET_SETTLE = 1.5
 _GRIND_TARGET_STALL = 3.0
 _STEAM_TOGGLE_SETTLE = 3.0
+_TEMPERATURE_SETTLE = 3.0
 
 
 class MachineControls(Transport):
@@ -126,13 +127,29 @@ class MachineControls(Transport):
             delta = round(target_c - current)
             if abs(delta) > 150:
                 raise ValueError("Temperature change is too large")
+            clock = asyncio.get_running_loop().time
+            if connection.temperature_pending is not None:
+                expected, until = connection.temperature_pending
+                if current != expected and clock() < until:
+                    if current + delta == expected:
+                        return
+                    raise GaggiMateDeviceError("Temperature adjustment is pending")
+                connection.temperature_pending = None
             kind = "req:raise-temp" if delta > 0 else "req:lower-temp"
-            for _ in range(abs(delta)):
+            direction = 1 if delta > 0 else -1
+            for sent in range(1, abs(delta) + 1):
                 await self._send(connection, {"tp": kind})
+                # Cancellation may interrupt the sequence; only guard steps already sent.
+                connection.temperature_pending = (
+                    current + direction * sent,
+                    clock() + _TEMPERATURE_SETTLE,
+                )
                 await asyncio.sleep(0.05)
 
     async def set_steam_heater(self, enabled: bool) -> None:
         """Toggle the steam heater only when the reported or pending state differs."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
         connection = self._require_connection()
         async with connection.control_lock:
             self._require_fresh_status(connection)
@@ -155,6 +172,8 @@ class MachineControls(Transport):
 
     async def set_grinding(self, enabled: bool) -> None:
         """Start or stop grinding without interrupting a brew or other process."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
         connection = self._require_connection()
         self._require_fresh_status(connection)
         active = connection.fields.get("gact")
@@ -173,6 +192,8 @@ class MachineControls(Transport):
 
     async def set_grind_by_weight(self, enabled: bool) -> None:
         """Select a weight-based or time-based grind target."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
         connection = self._require_connection()
         async with connection.control_lock:
             self._require_fresh_status(connection)

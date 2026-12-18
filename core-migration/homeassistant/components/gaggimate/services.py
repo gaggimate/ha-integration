@@ -4,7 +4,12 @@ import asyncio
 from enum import StrEnum
 import logging
 
-from gaggimate_client import GaggiMateClient, GaggiMateError, ShotRecord
+from gaggimate_client import (
+    GaggiMateClient,
+    GaggiMateConnectionError,
+    GaggiMateError,
+    ShotRecord,
+)
 import probatio
 
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -60,43 +65,61 @@ def _shot_order(shot: ShotRecord) -> tuple[int, int]:
     return shot.timestamp, shot_id
 
 
-async def _async_unannotated_shots(
-    client: GaggiMateClient, machine: str, history: list[ShotRecord]
-) -> tuple[list[ShotRecord], bool]:
-    """Return eligible shots and whether any notes could not be read."""
-    failed = False
-    # Index flags are not reliable for notes without a rating.
-    candidates: list[ShotRecord] = []
-    for shot in history:
-        try:
-            notes = await client.get_history_notes(shot.id)
-        except GaggiMateError as err:
-            _LOGGER.warning(
-                "Could not read notes for shot %s on %s; keeping it: %s",
-                shot.id,
-                machine,
-                err,
-            )
-            failed = True
-            continue
-        if not shot.rating and all(
-            notes.get(field) in (None, "", 0) for field in _ANNOTATION_FIELDS
-        ):
-            candidates.append(shot)
+def _check_connection(client: GaggiMateClient, generation: int) -> None:
+    """Never reuse a shot index across WebSocket sessions."""
+    if not client.connected or client.connection_generation != generation:
+        raise GaggiMateConnectionError("Connection changed during history trim")
 
-    return candidates, failed
+
+async def _async_unannotated(
+    client: GaggiMateClient, machine: str, shot: ShotRecord, generation: int
+) -> bool | None:
+    """Return whether the shot is unannotated, or None for unreadable notes."""
+    _check_connection(client, generation)
+    try:
+        notes = await client.get_history_notes(shot.id)
+    except GaggiMateConnectionError:
+        raise
+    except GaggiMateError as err:
+        _LOGGER.warning(
+            "Could not read notes for shot %s on %s; keeping it: %s",
+            shot.id,
+            machine,
+            err,
+        )
+        return None
+    # Index flags are not reliable for notes without a rating.
+    return not shot.rating and all(
+        notes.get(field) in (None, "", 0) for field in _ANNOTATION_FIELDS
+    )
 
 
 async def _async_trim_machine(
     client: GaggiMateClient, machine: str, max_shots: int, keep_annotated: bool
 ) -> bool:
     """Trim one machine and return whether any operation failed."""
+    generation = client.connection_generation
     try:
+        _check_connection(client, generation)
         history = await client.fetch_history()
+        _check_connection(client, generation)
+        return await _async_trim_history(
+            client, machine, history, max_shots, keep_annotated, generation
+        )
     except GaggiMateError as err:
-        _LOGGER.warning("Could not read shot history on %s: %s", machine, err)
+        _LOGGER.warning("Could not finish shot history trim on %s: %s", machine, err)
         return True
 
+
+async def _async_trim_history(
+    client: GaggiMateClient,
+    machine: str,
+    history: list[ShotRecord],
+    max_shots: int,
+    keep_annotated: bool,
+    generation: int,
+) -> bool:
+    """Apply retention only to shots from the original connection."""
     if len(history) <= max_shots:
         return False
 
@@ -107,13 +130,27 @@ async def _async_trim_machine(
 
     history.sort(key=_shot_order)
     failed = False
-    candidates = history
-    if keep_annotated:
-        candidates, failed = await _async_unannotated_shots(client, machine, history)
+    candidates = []
+    for shot in history:
+        if keep_annotated:
+            eligible = await _async_unannotated(client, machine, shot, generation)
+            if not eligible:
+                failed |= eligible is None
+                continue
+        candidates.append(shot)
 
     for index, shot in enumerate(candidates[:-max_shots], start=1):
+        # Notes may have changed while we scanned the remaining shots.
+        if keep_annotated:
+            eligible = await _async_unannotated(client, machine, shot, generation)
+            if not eligible:
+                failed |= eligible is None
+                continue
+        _check_connection(client, generation)
         try:
             await client.delete_history_item(shot.id)
+        except GaggiMateConnectionError:
+            raise
         except GaggiMateError as err:
             _LOGGER.warning("Could not delete shot %s on %s: %s", shot.id, machine, err)
             failed = True

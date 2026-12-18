@@ -107,17 +107,16 @@ class GaggiMateNumber(GaggiMateEntity, NumberEntity):
         """Return whether the machine supports this setpoint."""
         return self._description.supported_fn(self.coordinator)
 
-    @property
     @override
-    def available(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return whether this setpoint can currently be changed."""
-        return super().available and self._description.available_fn(self.coordinator)
-
-    @property
-    @override
-    def native_value(self) -> float | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the reported setpoint in its native unit."""
-        return self._description.value_fn(self.coordinator)
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        self._attr_native_value = self._description.value_fn(self.coordinator)
+        self._attr_available = (
+            self._attr_available
+            and self.supported
+            and self._description.available_fn(self.coordinator)
+        )
 
     @override
     async def async_set_native_value(self, value: float) -> None:

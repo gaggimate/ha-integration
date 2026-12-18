@@ -9,7 +9,7 @@ from unittest.mock import patch
 from aiohttp import web
 
 from gaggimate_client import GaggiMateClient, GaggiMateConnectionError, MachineStatus
-from tests._device import DeviceTestCase
+from tests._device import DeviceClient, DeviceTestCase
 
 
 class EnduranceTests(DeviceTestCase):
@@ -43,7 +43,7 @@ class EnduranceTests(DeviceTestCase):
             aclosing(client.status_updates()) as updates,
             aclosing(client.snapshots()) as snapshots,
         ):
-            connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+            connection = client.connection
             self.assertEqual(connection.updates.maxlen, capacity)
             self.assertEqual(connection.events.maxsize, capacity)
             for end in range(batch, rounds * batch + 1, batch):
@@ -101,11 +101,11 @@ class EnduranceTests(DeviceTestCase):
         self.assertTrue(self.session.closed)
 
     async def _exercise_cycle(
-        self, client: GaggiMateClient, cycle: int, released: list[weakref.ReferenceType[object]]
+        self, client: DeviceClient, cycle: int, released: list[weakref.ReferenceType[object]]
     ) -> None:
         async with asyncio.TaskGroup() as tasks:
             async with client, aclosing(client.status_updates()) as updates:
-                connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+                connection = client.connection
                 self.assertEqual(await anext(updates), MachineStatus(cycle))
                 request = tasks.create_task(self._expect_disconnect(client))
                 self.assertEqual(await anext(updates), MachineStatus(cycle, 1))

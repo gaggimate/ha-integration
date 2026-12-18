@@ -1,5 +1,7 @@
 """Expose local GaggiMate telemetry in Home Assistant."""
 
+from ipaddress import IPv6Address
+
 from gaggimate_client import GaggiMateError
 
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
@@ -106,7 +108,19 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) 
             translation_domain=DOMAIN, translation_key="migration_failed"
         )
 
-    data = {**entry.data, CONF_PORT: port}
+    # HACS interpolated the literal host into a URL; the client adds brackets itself.
+    endpoint = host.strip()
+    try:
+        if endpoint.startswith("[") and endpoint.endswith("]"):
+            endpoint = str(IPv6Address(endpoint[1:-1]))
+        # Construction validates the endpoint without opening a connection.
+        create_client(hass, endpoint, port)
+    except ValueError as err:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key="migration_failed"
+        ) from err
+
+    data = {**entry.data, CONF_HOST: endpoint, CONF_PORT: port}
     if _uses_legacy_ids(hass, entry, host):
         _check_legacy_host(hass, entry, host)
         data[CONF_LEGACY_HOST] = host

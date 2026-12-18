@@ -15,7 +15,7 @@ def _scaled_measurement(value: int, divisor: int) -> float | None:
     return value / divisor if value else None
 
 
-def parse_shot_index(data: bytes | bytearray) -> list[ShotRecord]:
+def parse_shot_index(data: bytes | bytearray, *, newest_first: bool = False) -> list[ShotRecord]:
     """Decode a firmware v1 index or reject an unsupported or truncated index."""
     if len(data) < _HEADER.size:
         raise GaggiMateDeviceError("Shot index header is truncated")
@@ -26,7 +26,9 @@ def parse_shot_index(data: bytes | bytearray) -> list[ShotRecord]:
     if len(data) < end:
         raise GaggiMateDeviceError("Shot index is truncated")
     shots: dict[int, ShotRecord] = {}
-    for entry in _ENTRY.iter_unpack(memoryview(data)[_HEADER.size : end]):
+    entries = _ENTRY.iter_unpack(memoryview(data)[_HEADER.size : end])
+    # Replay revisions and tombstones oldest first, even for the bounded recent index.
+    for entry in reversed(list(entries)) if newest_first else entries:
         shot_id, timestamp, duration, weight, rating, flags, pid, name, temp, pressure, flow = entry
         if flags & 2:
             shots.pop(shot_id, None)
@@ -44,11 +46,11 @@ def parse_shot_index(data: bytes | bytearray) -> list[ShotRecord]:
                 max_pressure_bar=_scaled_measurement(pressure, 10),
                 average_flow_ml_s=_scaled_measurement(flow, 100),
             )
-    return list(shots.values())
+    return list(reversed(shots.values())) if newest_first else list(shots.values())
 
 
 def _legacy_integer(value: object) -> int:
-    if type(value) is int:
+    if type(value) is int and value >= 0:
         return value
     if isinstance(value, str) and len(value) <= 20 and value.isascii() and value.isdecimal():
         return int(value)

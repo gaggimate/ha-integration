@@ -1,6 +1,5 @@
 """Measurements, operating state and diagnostic sensors for GaggiMate."""
 
-from collections.abc import Mapping
 from typing import override
 
 from homeassistant.components.sensor import SensorEntity
@@ -10,12 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_LEGACY_HOST
 from .coordinator import GaggiMateConfigEntry, GaggiMateCoordinator
 from .entity import GaggiMateEntity, async_add_supported
-from .sensor_descriptions import (
-    LEGACY_SENSORS,
-    SENSORS,
-    GaggiMateSensorDescription,
-    Value,
-)
+from .sensor_descriptions import LEGACY_SENSORS, SENSORS, GaggiMateSensorDescription
 
 PARALLEL_UPDATES = 0
 
@@ -46,7 +40,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateSensor(GaggiMateEntity, SensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
+class GaggiMateSensor(GaggiMateEntity, SensorEntity):
     """A measurement or state from the GaggiMate status stream."""
 
     def __init__(
@@ -67,16 +61,12 @@ class GaggiMateSensor(GaggiMateEntity, SensorEntity):  # pyright: ignore[reportI
             return self._description.supported(self.coordinator)
         return self.native_value is not None
 
-    @property
     @override
-    def native_value(self) -> Value:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return the latest reading in its native unit."""
-        return self._description.read(self.coordinator)
-
-    @property
-    @override
-    def extra_state_attributes(self) -> Mapping[str, object] | None:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """Return additional data associated with the reading."""
+    def sync_state(self) -> None:
+        """Apply the latest coordinator snapshot to the entity."""
+        super().sync_state()
+        self._attr_native_value = self._description.read(self.coordinator)
         if self._description.attributes is not None:
-            return self._description.attributes(self.coordinator)
-        return None
+            self._attr_extra_state_attributes = self._description.attributes(
+                self.coordinator
+            )

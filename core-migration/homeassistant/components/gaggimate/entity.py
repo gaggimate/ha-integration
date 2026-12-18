@@ -1,6 +1,7 @@
 """Shared entity behavior for GaggiMate."""
 
 from collections.abc import Awaitable, Iterable
+from typing import override
 
 from gaggimate_client import GaggiMateError
 
@@ -8,13 +9,13 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.update_coordinator import BaseCoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import GaggiMateConfigEntry, GaggiMateCoordinator
 
 
-class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
+class GaggiMateEntity(BaseCoordinatorEntity[GaggiMateCoordinator]):
     """An entity associated with a GaggiMate config entry."""
 
     _attr_has_entity_name = True
@@ -28,6 +29,28 @@ class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
             name="GaggiMate",
             manufacturer="GaggiMate",
         )
+
+    def sync_state(self) -> None:
+        """Populate HA attributes from the current push snapshot."""
+        self._attr_available = self.coordinator.last_update_success
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Catch updates between discovery and listener registration."""
+        await super().async_added_to_hass()
+        self.sync_state()
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Refresh attributes before publishing each push update."""
+        self.sync_state()
+        super()._handle_coordinator_update()
+
+    @override
+    async def async_update(self) -> None:
+        """Use the latest push data; the device has no status polling API."""
+        self.sync_state()
 
     @property
     def supported(self) -> bool:
@@ -55,6 +78,8 @@ def async_add_supported(
 
     @callback
     def add_entities() -> None:
+        for entity in pending:
+            entity.sync_state()
         supported = [entity for entity in pending if entity.supported]
         if supported:
             for entity in supported:

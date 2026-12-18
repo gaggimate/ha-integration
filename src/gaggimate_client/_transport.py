@@ -14,7 +14,6 @@ from aiohttp import (
     ClientConnectorError,
     ClientError,
     ClientSession,
-    ClientWSTimeout,
     WSMsgType,
     WSServerHandshakeError,
 )
@@ -67,6 +66,22 @@ class Transport:
         self._status_timeout = status_timeout
         self._connection: Connection | None = None
         self._opening = False
+        self._connection_generation = 0
+
+    @property
+    def connection_generation(self) -> int:
+        """Count successful WebSocket opens on this client, starting at zero."""
+        return self._connection_generation
+
+    @property
+    def connected(self) -> bool:
+        """Return whether the current WebSocket is open and has not failed."""
+        connection = self._connection
+        return (
+            connection is not None
+            and connection.failure is None
+            and not connection.websocket.closed
+        )
 
     async def __aenter__(self) -> Self:
         """Open the WebSocket; the first numeric reading confirms a usable stream."""
@@ -77,10 +92,6 @@ class Transport:
             async with asyncio.timeout(self._connect_timeout):
                 ws = await self._session.ws_connect(
                     self._url,
-                    # Pyright cannot infer the legacy attrs-generated aiohttp constructor.
-                    timeout=ClientWSTimeout(
-                        ws_close=self._connect_timeout,  # pyright: ignore[reportCallIssue]
-                    ),
                     max_msg_size=_MAX_MESSAGE_BYTES,
                 )
         except TimeoutError as err:
@@ -98,6 +109,7 @@ class Transport:
         finally:
             self._opening = False
         connection = self._connection = Connection(ws)
+        self._connection_generation += 1
         connection.reader = asyncio.create_task(self._read_messages(connection))
         return self
 
@@ -117,7 +129,11 @@ class Transport:
                     await asyncio.gather(connection.reader, return_exceptions=True)
             finally:
                 self._mark_closed(connection)
-                await connection.websocket.close()
+                try:
+                    async with asyncio.timeout(self._connect_timeout):
+                        await connection.websocket.close()
+                except TimeoutError:
+                    _LOGGER.debug("Timed out closing GaggiMate WebSocket")
 
     async def status_updates(self) -> AsyncGenerator[MachineStatus]:
         """Yield fresh snapshots while the client is open; use one iterator at a time."""
@@ -283,7 +299,7 @@ class Transport:
     def _route_message(connection: Connection, kind: str, payload: dict[str, object]) -> None:
         rid = payload.get("rid")
         pending = connection.pending.get(rid) if isinstance(rid, str) else None
-        if pending is not None and kind == pending[0]:
+        if pending is not None and kind == pending[0] and not pending[1].cancelled():
             waiter = pending[1]
             if not waiter.done():
                 waiter.set_result(payload)
@@ -295,7 +311,7 @@ class Transport:
 
     def _require_connection(self) -> Connection:
         connection = self._connection
-        if connection is None or connection.failure is not None or connection.websocket.closed:
+        if connection is None or not self.connected:
             raise GaggiMateConnectionError("GaggiMate is not connected")
         return connection
 
@@ -310,6 +326,19 @@ class Transport:
         ):
             raise GaggiMateDeviceError("GaggiMate status is missing or stale")
 
+    def _fail_write(self, connection: Connection, failure: GaggiMateConnectionError) -> None:
+        # Unlike a peer close, uncertain delivery invalidates even buffered readings.
+        if connection.failure is not None:
+            return
+        connection.failure = failure
+        connection.updates.clear()
+        while not connection.events.empty():
+            connection.events.get_nowait()
+            connection.events.task_done()
+        self._mark_closed(connection)
+        if connection.reader is not None:
+            connection.reader.cancel()
+
     async def _send(self, connection: Connection, message: dict[str, object]) -> None:
         if connection is not self._connection or connection.failure is not None:
             raise GaggiMateConnectionError("GaggiMate connection is no longer active")
@@ -319,9 +348,18 @@ class Transport:
         except TimeoutError as err:
             # The frame may already be on the wire. Fail the stream, never replay commands.
             failure = GaggiMateTimeoutError("Timed out sending GaggiMate message; delivery unknown")
-            connection.failure = failure
-            self._mark_closed(connection)
+            self._fail_write(connection, failure)
             raise failure from err
+        except asyncio.CancelledError:
+            # aiohttp can suspend in drain after writing the frame. Only task
+            # cancellation interrupts the write from outside the send coroutine.
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                self._fail_write(
+                    connection,
+                    GaggiMateConnectionError("GaggiMate send cancelled; delivery unknown"),
+                )
+            raise
         except (ClientError, OSError) as err:
             raise GaggiMateConnectionError("Could not send GaggiMate message") from err
 

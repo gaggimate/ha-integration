@@ -1,18 +1,17 @@
 """Regression tests for command guards and firmware error paths."""
 
 import asyncio
-from typing import cast
+import json
 from unittest.mock import patch
 
 from aiohttp import web
 
 from gaggimate_client import (
-    GaggiMateClient,
     GaggiMateConnectionError,
     GaggiMateDeviceError,
     GaggiMateTimeoutError,
 )
-from tests._device import DeviceTestCase
+from tests._device import DeviceClient, DeviceTestCase
 
 
 class SafeguardTests(DeviceTestCase):
@@ -20,7 +19,7 @@ class SafeguardTests(DeviceTestCase):
 
     ws: web.WebSocketResponse
 
-    async def open_device(self, **fields: object) -> GaggiMateClient:
+    async def open_device(self, **fields: object) -> DeviceClient:
         """Record all commands and acknowledge receipt without answering requests."""
         self.commands: list[dict[str, object]] = []
 
@@ -97,7 +96,8 @@ class SafeguardTests(DeviceTestCase):
     async def test_ota_rollback_preserves_prior_watchdog(self) -> None:
         """Failed and cancelled retries must not erase the previous grace period."""
         client = await self.open_device(gact=0)
-        connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+        connection = client.connection
+        connection.update_phase = 5
         connection.update_pending_until = asyncio.get_running_loop().time() - 1
         connection.update_grace_until = asyncio.get_running_loop().time() + 40
         previous_pending = connection.update_pending_until
@@ -113,7 +113,28 @@ class SafeguardTests(DeviceTestCase):
                 await client.start_firmware_update("both")
             self.assertEqual(connection.update_pending_until, previous_pending)
             self.assertEqual(connection.update_grace_until, previous_grace)
+            self.assertEqual(connection.update_phase, 5)
         self.assertFalse((await anext(client.snapshots())).firmware.updating)
+
+    async def test_ota_retry_clears_failed_run_and_releases_grace(self) -> None:
+        """Clear the previous failure and honor idle settings after a silent retry."""
+        client = await self.open_device(gact=0)
+        connection = client.connection
+        async with asyncio.timeout(2):
+            await self.ws.send_json({"tp": "evt:ota-progress", "phase": 5})
+            await client.next_event()
+            self.assertEqual(connection.update_phase, 5)
+            await client.start_firmware_update("display")
+            retry = (await anext(client.snapshots())).firmware
+            self.assertTrue(retry.updating)
+            self.assertIsNone(retry.phase)
+            self.assertIsNone(retry.progress)
+            connection.update_pending_until = 0
+            await self.ws.send_json({"tp": "res:ota-settings", "updating": False})
+            while (await client.next_event()).kind != "res:ota-settings":
+                pass
+            self.assertEqual(connection.update_grace_until, 0)
+            self.assertFalse((await anext(client.snapshots())).firmware.updating)
 
     async def test_silent_ota_extends_already_waiting_watchdog(self) -> None:
         """A start without a reply must wake existing snapshot consumers."""
@@ -215,8 +236,9 @@ class SafeguardTests(DeviceTestCase):
     async def test_warning_override_requires_boolean(self) -> None:
         """Never turn a truthy configuration string into a warning bypass."""
         client = await self.open_device(m=1)
+        options = json.loads('{"ignore_warnings": "false"}')
         with self.assertRaises(ValueError):
-            await client.start_brew(ignore_warnings=cast(bool, "false"))
+            await client.start_brew(ignore_warnings=options["ignore_warnings"])
         await client.start_brew()
         await asyncio.wait_for(client.next_event(), 2)
         self.assertEqual(self.commands, [{"tp": "req:process:activate"}])

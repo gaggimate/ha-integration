@@ -49,6 +49,8 @@ session limits are preserved.
   `snapshots()` also surfaces status-only updates, profiles, pending brew confirmation and
   firmware progress. Use it for the coordinator: it handles status staleness and the
   firmware-update grace period; reconnection remains the caller’s responsibility.
+  For operations spanning multiple requests, check `connected` and compare
+  `connection_generation` with its starting value before acting on earlier responses.
 - `next_event()` returns firmware events and unsolicited replies, including brew confirmation,
   shot events, and update progress. Only one event consumer should collect this queue.
 - Explicit methods cover profiles, modes, temperature, brew, flush, cleaning, scale tare,
@@ -65,7 +67,8 @@ session limits are preserved.
   Deleting a shot requires an explicit `delete_history_item()` call; no bulk deletion is implicit.
 - `list_profile_summaries()` returns typed compact profiles, preserving duplicate labels and
   the utility flag. `list_profiles()` keeps the label-to-ID mapping for existing callers;
-  `get_profile()` loads full details on demand.
+  duplicate labels in `snapshot.profiles` are disambiguated by ID. `get_profile()` loads
+  full details on demand.
 - `tare_scale()` sends `req:scale:tare` for the built-in wired scale. The firmware does not
   acknowledge it. This command does not tare Bluetooth scales; automatic Bluetooth tare at
   brew start is a separate firmware behavior. No manual Bluetooth tare API was found in the
@@ -108,7 +111,8 @@ simulation, not a long-running hardware or process-memory test.
 ## Dependency maintenance
 
 On the default branch, Dependabot checks pip and Actions weekly. The audit workflow checks
-locked versions against public vulnerability advisories weekly, on dependency PRs and on
+both `requirements.txt` and the Linux-only tooling lock `requirements-audit.txt`
+against public vulnerability advisories weekly, on dependency PRs and on
 manual dispatch. It sends package names and versions to PyPI, not device data. Enable
 Dependabot alerts and security updates separately in GitHub. Review compatibility with
 Core's aiohttp and yarl pins before merging updates. Regenerate hashes with a stable uv:
@@ -121,8 +125,8 @@ printf '%s\n' 'hatchling>=1.33.0' | uv pip compile pyproject.toml - --extra dev 
 
 Publication is disabled by default. A push, PR, tag alone or GitHub prerelease cannot publish.
 
-1. Agree on the package name, source repository, maintainers and OSI-approved license with the
-   project owners. Add the SPDX license expression, `LICENSE`, authors or maintainers and final
+1. Confirm the package name, repository, maintainers and rights to distribute the client
+   under Apache-2.0 with the project owners. Add authors or maintainers and the final
    repository URL. Review the release notes and remove prototype wording before release.
 2. Set the same stable `X.Y.Z` version in `pyproject.toml` and the Core manifest. Run CI.
    Never merge this client-only layout over an active HACS distribution.
@@ -134,3 +138,10 @@ Publication is disabled by default. A push, PR, tag alone or GitHub prerelease c
    metadata and uploads the tested distributions. Approve the separate environment job to
    publish those artifacts via OIDC. Verify the PyPI files before submitting the Core pin.
    Disable the variable again to suspend future publication.
+
+## License
+
+Copyright © 2026 GaggiMate.
+
+The Python client is licensed under the [Apache License, Version 2.0](LICENSE).
+This license does not apply to the GaggiMate firmware.
