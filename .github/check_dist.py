@@ -30,10 +30,8 @@ with tarfile.open(sdist) as archive:
 manifest = Path("core-migration/homeassistant/components/gaggimate/manifest.json")
 if manifest.exists():
     pin = f"gaggimate-client=={version}"
-    if pin not in json.loads(manifest.read_text())["requirements"] or (
-        f"+{pin}" not in Path("core-migration/core-registration.patch").read_text().splitlines()
-    ):
-        raise SystemExit("Update the Core manifest and registration patch to match the client")
+    if pin not in json.loads(manifest.read_text())["requirements"]:
+        raise SystemExit("Update the Core manifest to match the client")
 
 if os.getenv("GITHUB_EVENT_NAME") == "release":
     if (

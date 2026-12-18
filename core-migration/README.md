@@ -1,40 +1,71 @@
-# Home Assistant Core migration snapshot
+# GaggiMate for Home Assistant Core
 
-This folder collects the GaggiMate-specific changes for the local Core prototype. It is not a full Core checkout and is excluded from the Python package distributions.
+This snapshot is not a HACS release. It is excluded from the Python distributions and does not sync with a Core checkout. Install the local client in the Core environment first; the pinned development version is not on PyPI.
 
-- `homeassistant/components/gaggimate/`: integration, strings, quality-scale checklist, and documentation draft.
-- `tests/components/gaggimate/`: Core tests and the diagnostics snapshot.
-- `core-registration.patch`: changes to Core's generated integration metadata, requirement list, and strict-typing configuration.
+## Local setup
 
-## Registry compatibility and discovery
-
-The reference is HACS commit `6e3e45d` (`HEAD^` of the original prototype). Its `config_flow.py` used the entered host or the Zeroconf hostname for the entry unique ID, but `entity.py` and all eight platforms used the literal connection host. The manifest advertised `_gaggimate._tcp.local.`; that historical declaration is not proof that every firmware broadcasts it. The registration patch includes Core's generated Zeroconf matcher.
-
-Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Core prototype and new entries use their entry ID. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted. See the [operator instructions](homeassistant/components/gaggimate/README.md) before upgrading.
-
-The client snapshot, firmware metadata and historical discovery record provide no verified immutable machine ID. Do not infer one from a model, version, address, service instance, or TXT property. Before enabling reconfiguration or discovery updates, require a stable identifier read from the machine on both endpoints, test mismatches and collisions, and preserve the existing registry namespace independently.
+Copy `homeassistant/components/gaggimate/` and `tests/components/gaggimate/` into the matching paths in a clean Core checkout. Register `homeassistant.components.gaggimate.*` in `.strict-typing` and use Core's generators to refresh integration metadata, Zeroconf, requirements and typing configuration. Regenerate English translations with `python3 -m script.translations develop --integration gaggimate`.
 
 ## Run the snapshot tests
 
 From `core-migration/`, with a sibling `core` checkout and its configured development environment:
 
 ```sh
-PYTHONPATH=../../core ../../core/.venv-gaggimate/bin/python -B run_tests.py -q
-```
-
-This loads the local client and a temporary copy of this adapter, using `strings.json` as English test translations. It does not modify Core or validate generated files. Run Hassfest, translation generation and the native test suite again in a clean patched Core checkout before submission.
-
-### Adapter-only branch coverage
-
-From `core-migration/`, using the same Core environment with `coverage.py` (tested with 7.18.0):
-
-```sh
 PYTHONPATH=../../core ../../core/.venv-gaggimate/bin/python -B run_tests.py --adapter-coverage -q
 ```
 
-Run without test selectors for the full result. The runner starts measurement before importing the adapter and reports all Python modules in the temporary adapter package, including unimported modules. Core, the client and tests are outside that source directory. No repository coverage configuration or previous coverage data is read. The report lists missed lines and branches before the temporary copy is removed; no `.coverage` file is written. Paths after the random temporary directory correspond to `homeassistant/components/gaggimate/`.
+Omit `--adapter-coverage` to skip the 95% combined statement and branch coverage check for the adapter. This loads the local client and a temporary copy of this adapter, using `strings.json` as English test translations. It does not modify Core or validate generated files. Run Hassfest, translation generation and the native test suite again in the Core checkout before submission.
 
-The 95% threshold applies to the unrounded `TOTAL` (covered statements and branch exits divided by all statements and branch exits), not an average of module percentages. A lower result fails an otherwise successful run. Pytest failures retain their exit codes. Omit `--adapter-coverage` for the normal test run without measurement or threshold.
+## Add or remove a machine
+
+1. Connect the machine to a network reachable from Home Assistant and confirm its web interface is accessible.
+2. In your local Home Assistant development checkout, open **Settings → Devices & services → Add integration → GaggiMate**.
+3. Enter the machine's IP address or resolvable hostname as **Host** and the web interface port as **Port** (default `80`). Do not enter a URL or a path.
+
+To remove it, open its entry in **Settings → Devices & services**, open the entry menu, and choose **Delete**. This only removes it from Home Assistant; it does not change settings or delete shots on the machine.
+
+## Upgrade an existing HACS installation
+
+1. Make a full Home Assistant backup, including the registries. Record your machine address and any customized entity IDs. Verify the address still belongs to your machine and pause control automations.
+2. Only on a Core build containing this integration and its client, remove the HACS custom integration files (`custom_components/gaggimate`) so they no longer override Core. **Do not delete the entry in Devices & services or add it again.** Restart Home Assistant.
+3. Review automations that use select values: for example, `Hot Water` is now `hot_water` and the update channels are `latest` and `nightly`. Check that the existing `gaggimate` entry, device, entity IDs, names and disabled settings are intact. Check temperature before enabling controls. Capability-dependent entities can wait for telemetry. The old temperature, pressure, tank level and scale connection keys remain in use. The two old firmware availability sensors remain alongside the new binary sensors for existing automations.
+4. If migration reports conflicting identifiers, do not merge entries or edit `.storage`. Check for duplicates using the same host, even on different ports. To roll back, restore the pre-upgrade backup and original integration together; the old code does not understand version 2.
+
+## Discovery and address changes
+
+With no existing entry, an announcement for `_gaggimate._tcp.local.` can suggest a machine. Verify the displayed IP and port before confirming. Home Assistant then checks for live temperature data. Add additional machines manually. Discovery never changes a saved endpoint.
+
+A successful connection does **not** prove which machine is listening. Use a trusted network and a DHCP reservation or stable hostname. A reassigned IP or DNS name could redirect controls to another machine. If the machine moves, disable control automations and restore its original network mapping before use. In-place address changes are unavailable without a verifiable identifier. Removing and adding an entry is not an ID-preserving migration.
+
+## Measurements and updates
+
+| Sensor | What it reports |
+| --- | --- |
+| Temperature | Current machine temperature in °C. |
+| Pressure | Current pressure in bar, only when the device reports that capability. Disabled by default because readings can change frequently. Enable it from the machine's entity list if needed. |
+
+Measurements arrive over a local WebSocket. Home Assistant does not poll. Sensors become unavailable if the stream fails and recover when valid measurements return. Use the temperature sensor in a dashboard, or create a notification when the temperature stays above your chosen threshold for a few minutes. The sensor alone does not establish that the machine is ready to brew. Enable the pressure sensor if you want to graph pressure during a shot.
+
+## Controls and actions
+
+- Use the mode and profile selectors, temperature and grind setpoints, and switches for standby, grinding and the separate steam heater when supported. The tare button applies only to a built-in wired scale.
+- Brew and flush buttons operate the machine. A normal brew request does not override warnings. Confirming a pending brew explicitly overrides them. Flush Stop releases hold-to-flush; it does not shorten a timed flush. Backflush and descaling start buttons are disabled by default.
+- Shot and machine event entities report saved and finished shots, Bluetooth scale disconnects and autotune outcomes.
+- The update entities install the firmware offered by the selected channel. Arbitrary version selection and backup are not supported.
+- The admin-only `gaggimate.trim_shot_history` action permanently deletes old shots from each loaded machine. Set `max_shots` to the number to retain. `keep_annotated` now defaults to `true`, including for existing automations that omit it. Set it to `false` only if you intend to delete annotated shots too. When enabled, annotated shots and shots with unreadable notes are protected and do not count toward the limit.
+
+## Troubleshooting and known limitations
+
+- If setup cannot connect, check that the web interface is reachable **from the Home Assistant host** and verify the host and port. If a `.local` hostname does not resolve there, use the IP address with a DHCP reservation.
+- If pressure is absent, check whether the device supports it and whether the entity is disabled. A reading of 0 bar is not a detection failure.
+- For a support report, download diagnostics from the integration menu. The report contains connection and pressure-capability flags, not addresses or raw telemetry.
+- Setup checks normalized host and port and known legacy discovery names. Other aliases, including an IP address and an unrelated DNS name for the same machine, can still create duplicate entries.
+
+## Registry compatibility and discovery
+
+The reference is HACS commit `6e3e45d` (`HEAD^` of the original prototype). Its `config_flow.py` used the entered host or the Zeroconf hostname for the entry unique ID, but `entity.py` and all eight platforms used the literal connection host. The manifest advertised `_gaggimate._tcp.local.`; that historical declaration is not proof that every firmware broadcasts it.
+
+Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Core prototype and new entries use their entry ID. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted.
 
 ## Hardware validation
 
@@ -48,8 +79,6 @@ The adapter at `253bf4d` was tested in an isolated Home Assistant test instance 
 
 Firmware installation, switching to nightly, cleaning cycles, deleting shots, warning confirmation, deliberate scale disconnection and hold-to-flush release were not verified on hardware. No grinder, wired scale or dual-boiler hardware was tested.
 
-## Local setup
+## Remaining upstream work
 
-The snapshot is based on Home Assistant Core commit `a92a7a3f08653b1262b854cb13d3a587447e3408`. From the repository root of a clean Core checkout at that revision, check and apply `core-registration.patch` with `git apply --check` and `git apply`, then copy the two GaggiMate directories to their matching paths. Verify that `git diff --stat` lists all six patched files and that `homeassistant/generated/integrations.json` contains `gaggimate`. Running `git apply` in a subdirectory can silently skip paths outside it. Do not apply it to the existing development checkout: it already contains these changes. Regenerate the English translation in Core with `python3 -m script.translations develop --integration gaggimate`.
-
-Keep working and running the HA tests in the separate Core checkout. Its development environment uses the local `gaggimate-client` package; the version pinned in the prototype manifest is not published on PyPI. The copy here is for sharing and does not sync automatically. See the integration's `quality_scale.yaml` for outstanding work.
+Publish the client from a public tagged CI release after licensing is settled. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Verified identity is still required for address changes and alias detection. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.

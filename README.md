@@ -117,9 +117,9 @@ Publication is disabled by default. A push, PR, tag alone or GitHub prerelease c
 
 1. Agree on the package name, source repository, maintainers and OSI-approved license with the
    project owners. Add the SPDX license expression, `LICENSE`, authors or maintainers and final
-   repository URL. Review the changelog and remove prototype wording before release.
-2. Set the same stable `X.Y.Z` version in `pyproject.toml`, the Core manifest and registration
-   patch. Run CI. Never merge this client-only layout over an active HACS distribution.
+   repository URL. Review the release notes and remove prototype wording before release.
+2. Set the same stable `X.Y.Z` version in `pyproject.toml` and the Core manifest. Run CI.
+   Never merge this client-only layout over an active HACS distribution.
 3. Configure the GitHub `pypi` environment with required reviewers and protected release tags.
    Register the exact owner, repository, `release.yml` workflow and `pypi` environment as a
    PyPI Trusted Publisher. Do not add a PyPI token. Only then enable the repository variable

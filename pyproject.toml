@@ -44,7 +44,7 @@ precision = 2
 fail_under = 95
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/gaggimate_client", "/tests", "/README.md", "/CHANGELOG.md", "/LICENSE*"]
+include = ["/src/gaggimate_client", "/tests", "/README.md", "/LICENSE*"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/gaggimate_client"]
@@ -70,16 +70,12 @@ typeCheckingMode = "standard"
 reportUnnecessaryTypeIgnoreComment = "warning"
 
 [tool.ruff]
-target-version = "py314"
+
 line-length = 100
 extend-exclude = ["core-migration"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF", "SIM", "BLE", "PGH", "D"]
 
-
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
-
-[tool.ruff.format]
-docstring-code-format = true
