@@ -1,0 +1,94 @@
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Measurements are pushed by the device.
+  brands:
+    status: todo
+    comment: Core icons and logos are not yet available in the brands repository.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: todo
+    comment: The client still needs license metadata and automated public releases to PyPI.
+  docs-actions: todo
+  docs-conditions:
+    status: exempt
+    comment: The integration does not provide conditions.
+  docs-high-level-description: todo
+  docs-installation-instructions: todo
+  docs-removal-instructions: todo
+  docs-triggers:
+    status: exempt
+    comment: The integration does not provide triggers.
+  entity-event-setup: done
+  entity-unique-id:
+    status: todo
+    comment: HACS and prototype registry IDs survive migration. Neither namespace identifies physical hardware.
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: todo
+    comment: Normalized endpoints and known HACS aliases are checked, but other aliases cannot be correlated.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration does not have options.
+  docs-installation-parameters: todo
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The local API does not require credentials.
+  test-coverage: done
+
+  # Gold
+  devices:
+    status: todo
+    comment: Device metadata and entities share the original identifier. No verifiable hardware identifier is available.
+  diagnostics: done
+  discovery-update-info:
+    status: todo
+    comment: Never retarget an existing machine based on an unverified advertisement.
+  discovery:
+    status: done
+    comment: First-entry Zeroconf with explicit confirmation and a telemetry probe, without a unique ID.
+  docs-data-update: todo
+  docs-examples: todo
+  docs-known-limitations: todo
+  docs-supported-devices: todo
+  docs-supported-functions: todo
+  docs-troubleshooting: todo
+  docs-use-cases: todo
+  dynamic-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: todo
+    comment: Blocked until the client can verify the same immutable identity at a new endpoint.
+  repair-issues:
+    status: todo
+    comment: Review user-actionable failure cases for control and firmware updates.
+  stale-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+
+  # Platinum
+  async-dependency: done
+  inject-websession: done
+  strict-typing: done

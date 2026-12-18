@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gaggimate-client"
+version = "0.1.0.dev0"
+description = "Asynchronous Python client for GaggiMate"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = ["aiohttp>=3.14.5,<4", "yarl>=1.25.1,<2"]
+
+keywords = ["gaggimate", "espresso", "coffee", "websocket"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/EyJunge1/ha-integration"
+"Device protocol" = "https://github.com/jniebuhr/gaggimate/blob/master/docs/websocket-api.yaml"
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.6.1",
+    "coverage>=7.10",
+    "hypothesis>=6.177.1",
+    "mypy>=2.4.1",
+    "pyright>=1.1.414,<2",
+    "ruff>=0.17.7",
+    "twine>=6.2",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["gaggimate_client"]
+
+[tool.coverage.report]
+show_missing = true
+precision = 2
+fail_under = 95
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/gaggimate_client", "/tests", "/README.md", "/LICENSE*"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gaggimate_client"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src", "tests"]
+
+[tool.pyright]
+include = ["src", "tests"]
+strict = ["src", "tests", ".github"]
+extraPaths = ["src"]
+# Overlay the partial integration on the sibling Core checkout, not the older HACS install.
+stubPath = "core-migration"
+executionEnvironments = [
+    { root = "core-migration", extraPaths = ["src", "../core", "../core/packages/pytest-homeassistant"] },
+    { root = "../core", extraPaths = ["src", "../core/packages/pytest-homeassistant"] },
+    { root = "." },
+]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+reportUnnecessaryTypeIgnoreComment = "warning"
+
+[tool.ruff]
+
+line-length = 100
+extend-exclude = ["core-migration"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "RUF", "SIM", "BLE", "PGH", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"

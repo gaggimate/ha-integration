@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      development:
+        exclude-patterns: [aiohttp, yarl]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: aiohttp
+        update-types: [version-update:semver-major]
+      - dependency-name: yarl
+        update-types: [version-update:semver-major]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

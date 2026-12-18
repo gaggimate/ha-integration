@@ -1,0 +1,7 @@
+{
+  "services": {
+    "trim_shot_history": {
+      "service": "mdi:delete-sweep"
+    }
+  }
+}

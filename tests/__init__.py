@@ -1,0 +1,1 @@
+"""GaggiMate client tests."""
