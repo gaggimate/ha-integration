@@ -9,6 +9,9 @@
       "unknown": "[%key:common::config_flow::error::unknown%]"
     },
     "step": {
+      "discovery_confirm": {
+        "description": "Set up GaggiMate at {host} on port {port}? Verify the address before continuing. Home Assistant cannot verify the machine’s identity."
+      },
       "user": {
         "data": {
           "host": "[%key:common::config_flow::data::host%]",
@@ -170,6 +173,12 @@
       }
     },
     "sensor": {
+      "controller_software_update": {
+        "name": "Controller update available"
+      },
+      "display_software_update": {
+        "name": "Display update available"
+      },
       "current_weight": {
         "name": "Current Weight",
         "state_attributes": {
@@ -460,6 +469,9 @@
     },
     "command_failed": {
       "message": "GaggiMate could not complete the command."
+    },
+    "migration_failed": {
+      "message": "The saved GaggiMate connection or registry identifiers are inconsistent. Check the original entry and restore the pre-migration backup if necessary."
     },
     "no_devices": {
       "message": "No GaggiMate machines are loaded."

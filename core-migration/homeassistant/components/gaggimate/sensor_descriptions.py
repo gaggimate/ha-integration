@@ -132,6 +132,22 @@ def _warning(key: str, firmware_key: str) -> GaggiMateSensorDescription:
     )
 
 
+# A binary_sensor cannot reuse a sensor registry entry or its entity_id.
+LEGACY_SENSORS = (
+    _status(
+        "display_software_update",
+        lambda c: c.snapshot.firmware.display_update_available,
+        diagnostic=True,
+        always=True,
+    ),
+    _status(
+        "controller_software_update",
+        lambda c: c.snapshot.firmware.controller_update_available,
+        diagnostic=True,
+        always=True,
+    ),
+)
+
 SENSORS = (
     _measurement(
         "temperature_c",

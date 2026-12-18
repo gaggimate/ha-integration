@@ -31,16 +31,24 @@ class FirmwareCommands(Transport):
         async with connection.control_lock:
             self._require_update_idle(connection)
             self._require_fresh_status(connection)
-            if process_active(connection) or connection.fields.get("gact") != 0:
+            grinder = connection.fields.get("gact")
+            if type(grinder) is not int or grinder != 0 or process_active(connection):
                 raise GaggiMateDeviceError("GaggiMate is busy or its status is unknown")
             now = asyncio.get_running_loop().time()
-            connection.update_pending_until = now + _OTA_START_PENDING
+            previous = connection.update_pending_until, connection.update_grace_until
+            pending_until = now + _OTA_START_PENDING
+            connection.update_pending_until = pending_until
             connection.update_grace_until = now + OTA_WATCHDOG_GRACE
+            connection.notify_change()
             try:
                 await self._send(connection, {"tp": "req:ota-start", "cp": component})
             except BaseException:
-                connection.update_pending_until = 0
-                connection.update_grace_until = 0
+                # Progress received during the send supersedes our provisional state.
+                if connection.update_pending_until == pending_until:
+                    connection.update_pending_until = previous[0]
+                    if connection.update_settings.get("updating") is not True:
+                        connection.update_grace_until = previous[1]
+                    connection.notify_change()
                 raise
             # The start has already been sent; a reboot may interrupt the settings request.
             with suppress(GaggiMateConnectionError):

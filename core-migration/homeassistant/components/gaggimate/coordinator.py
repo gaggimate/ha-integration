@@ -21,7 +21,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .client import async_first_sample
-from .const import DOMAIN
+from .const import CONF_LEGACY_HOST, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_RECONNECT_DELAY = 30
@@ -58,6 +58,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
     ) -> None:
         """Initialize the coordinator without connecting."""
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN)
+        self.registry_id: str = entry.data.get(CONF_LEGACY_HOST, entry.entry_id)
         self.client = client
         self._machine_event_listeners: set[Callable[[MachineEvent], None]] = set()
         self.snapshot: DeviceSnapshot
@@ -151,7 +152,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
             entry_id = self.config_entry.entry_id
             dr.async_get(self.hass).async_get_or_create(
                 config_entry_id=entry_id,
-                identifiers={(DOMAIN, entry_id)},
+                identifiers={(DOMAIN, self.registry_id)},
                 model=metadata.model,
                 sw_version=metadata.display_version,
             )

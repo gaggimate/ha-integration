@@ -4,6 +4,7 @@ from ._history import parse_legacy_history, parse_shot_index
 from ._http import download, http_url
 from ._protocol import parse_notes
 from ._transport import Transport
+from .exceptions import GaggiMateDeviceError
 from .models import ShotRecord
 
 
@@ -11,7 +12,10 @@ class ShotCommands(Transport):
     async def get_history_notes(self, shot_id: int | str) -> dict[str, object]:
         """Fetch annotations associated with a shot."""
         result = await self._request("req:history:notes:get", id=str(shot_id))
-        return parse_notes(result.get("notes"))
+        # History trimming must distinguish a confirmed empty object from missing data.
+        if result.get("notes") is None:
+            raise GaggiMateDeviceError("Missing shot notes in device response")
+        return parse_notes(result["notes"])
 
     async def delete_history_item(self, shot_id: int | str) -> None:
         """Permanently delete the specified shot."""

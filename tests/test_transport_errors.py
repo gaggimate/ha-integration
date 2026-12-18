@@ -1,0 +1,180 @@
+"""Transport lifecycle, malformed input, request failures and OTA refreshes."""
+
+import asyncio
+from unittest.mock import AsyncMock, patch
+
+from aiohttp import ClientError, WSMessage, WSMsgType, web
+
+from gaggimate_client import (
+    GaggiMateClient,
+    GaggiMateConnectionError,
+    GaggiMateDeviceError,
+    GaggiMateTimeoutError,
+)
+from tests._device import DeviceTestCase
+
+
+async def silent(ws: web.WebSocketResponse) -> None:
+    """Stay connected without publishing telemetry."""
+    async for _ in ws:
+        pass
+
+
+class TransportErrorTests(DeviceTestCase):
+    """Test observable errors and recovery using a caller-owned session."""
+
+    def test_endpoint_validation(self) -> None:
+        """Reject malformed endpoints and unbounded timeouts before connecting."""
+        for host in (" ", "ws://machine", "a b", "user@machine", "host?query"):
+            with self.assertRaisesRegex(ValueError, "Host"):
+                GaggiMateClient(host, session=self.session)
+        for port in (0, True, 65536):
+            with self.assertRaisesRegex(ValueError, "Port"):
+                GaggiMateClient("machine", port=port, session=self.session)
+        for timeout in (0, -1, float("nan"), float("inf")):
+            with self.assertRaisesRegex(ValueError, "Timeouts"):
+                GaggiMateClient("machine", status_timeout=timeout, session=self.session)
+
+    async def test_connect_timeout_retry_and_double_open(self) -> None:
+        """A failed handshake releases the opening guard but an active client does not."""
+        client = await self.start_device(silent)
+        with (
+            patch.object(self.session, "ws_connect", side_effect=TimeoutError),
+            self.assertRaisesRegex(GaggiMateTimeoutError, "connecting") as caught,
+        ):
+            await client.__aenter__()
+        self.assertIsInstance(caught.exception.__cause__, TimeoutError)
+        async with client:
+            with self.assertRaisesRegex(RuntimeError, "active connection"):
+                await client.__aenter__()
+            with self.assertRaisesRegex(GaggiMateDeviceError, "missing or stale"):
+                await client.start_brew()
+        await client.__aexit__(None, None, None)
+        self.assertFalse(self.session.closed)
+        with self.assertRaises(GaggiMateConnectionError):
+            await client.next_event()
+        with self.assertRaises(GaggiMateConnectionError):
+            await client.fetch_update_settings()
+
+    async def test_snapshot_timeout_and_stale_status(self) -> None:
+        """Check both the waiting deadline and stale data at iterator creation."""
+        client = await self.start_device(silent, status_timeout=0.03)
+        async with asyncio.timeout(2), client:
+            with self.assertRaisesRegex(GaggiMateTimeoutError, "status"):
+                await anext(client.snapshots())
+
+        async def once(ws: web.WebSocketResponse) -> None:
+            await ws.send_json({"tp": "evt:status", "m": 1})
+            await silent(ws)
+
+        client = await self.start_device(once, status_timeout=0.05)
+        async with asyncio.timeout(2), client:
+            await anext(client.snapshots())
+            await asyncio.sleep(0.08)
+            with self.assertRaisesRegex(GaggiMateTimeoutError, "status"):
+                await anext(client.snapshots())
+            with self.assertRaisesRegex(GaggiMateDeviceError, "stale"):
+                await client.set_mode(0)
+
+    async def test_reader_failure_reaches_waiting_consumers(self) -> None:
+        """Translate both aiohttp error messages and raised receive errors."""
+        client = await self.start_device(silent)
+        failure = ClientError("reader failed")
+        release = asyncio.Event()
+
+        async def receive_error() -> WSMessage:
+            await release.wait()
+            return WSMessage(WSMsgType.ERROR, failure, None)
+
+        async def raise_error() -> WSMessage:
+            await release.wait()
+            raise failure
+
+        for receive in (receive_error, raise_error):
+            release.clear()
+
+            async with asyncio.timeout(2), client:
+                connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+                with (
+                    patch.object(connection.websocket, "receive", side_effect=receive),
+                    patch.object(connection.websocket, "exception", return_value=failure),
+                ):
+                    snapshots = asyncio.create_task(anext(client.snapshots()))
+                    events = asyncio.create_task(client.next_event())
+                    await asyncio.sleep(0)
+                    release.set()
+                    for task in (snapshots, events):
+                        with self.assertRaises(GaggiMateConnectionError) as caught:
+                            await task
+                        self.assertIs(caught.exception.__cause__, failure)
+                    with self.assertRaisesRegex(GaggiMateConnectionError, "no longer active"):
+                        await client._send(connection, {"tp": "req:scale:tare"})  # pyright: ignore[reportPrivateUsage]
+
+    async def test_failed_request_send_cleans_up_and_allows_retry(self) -> None:
+        """A write failure before waiting must not leave a pending request."""
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            request = await ws.receive_json()
+            await ws.send_json({"tp": "res:flush:stop", "rid": request["rid"], "success": True})
+            await silent(ws)
+
+        client = await self.command_device(stream)
+        async with asyncio.timeout(2), client:
+            connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+            with (
+                patch.object(connection.websocket, "send_json", side_effect=OSError("send failed")),
+                self.assertRaisesRegex(GaggiMateConnectionError, "Could not send"),
+            ):
+                await client.stop_flush()
+            self.assertFalse(connection.pending)
+            await client.stop_flush()
+            self.assertFalse(connection.pending)
+
+    async def test_event_overflow_and_confirmation_cancellation(self) -> None:
+        """Discard oldest events only and keep the latest confirmation state."""
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            await ws.send_json({"tp": []})
+            await ws.send_json({"tp": "unknown"})
+            await ws.send_json({"tp": "evt:brew:confirm", "warn": []})
+            for index in range(65):
+                await ws.send_json({"tp": "evt:tick", "i": index})
+            await ws.send_json({"tp": "evt:brew:confirm:cancel"})
+            await ws.send_json({"tp": "evt:status", "m": 1})
+            await silent(ws)
+
+        client = await self.start_device(stream)
+        async with asyncio.timeout(2), client:
+            self.assertIsNone((await anext(client.snapshots())).brew_confirmation)
+            indices = [(await client.next_event()).payload["i"] for _ in range(63)]
+            self.assertEqual(indices, list(range(2, 65)))
+            self.assertEqual((await client.next_event()).kind, "evt:brew:confirm:cancel")
+
+    async def test_refresh_coalesces_and_recovers_after_send_error(self) -> None:
+        """Rapid availability changes share one refresh; a later change retries it."""
+
+        async def initial(ws: web.WebSocketResponse) -> None:
+            await ws.send_json({"tp": "evt:status", "up": False})
+            await silent(ws)
+
+        client = await self.start_device(initial)
+        async with asyncio.timeout(2), client:
+            await anext(client.snapshots())
+            connection = client._require_connection()  # pyright: ignore[reportPrivateUsage]
+            send = AsyncMock(side_effect=[OSError("reboot"), None])
+            with (
+                patch("gaggimate_client._transport._OTA_REFRESH_DELAY", 0),
+                patch.object(connection.websocket, "send_json", send),
+            ):
+                for up in (True, False, True):
+                    client._dispatch(connection, {"tp": "evt:status", "up": up})  # pyright: ignore[reportPrivateUsage]
+                first = connection.update_refresh
+                assert first is not None
+                await first
+                send.assert_awaited_once_with({"tp": "req:ota-settings"})
+                client._dispatch(connection, {"tp": "evt:status", "up": False})  # pyright: ignore[reportPrivateUsage]
+                second = connection.update_refresh
+                assert second is not None
+                await second
+                self.assertEqual(send.await_count, 2)
+                self.assertFalse(connection.failure)

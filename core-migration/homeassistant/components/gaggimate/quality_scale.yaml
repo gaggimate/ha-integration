@@ -26,14 +26,14 @@ rules:
   entity-event-setup: done
   entity-unique-id:
     status: todo
-    comment: Replace prototype entry-based IDs with stable device IDs and design the migration.
+    comment: HACS and prototype registry IDs survive migration. Neither namespace identifies physical hardware.
   has-entity-name: done
   runtime-data: done
   test-before-configure: done
   test-before-setup: done
   unique-config-entry:
     status: todo
-    comment: Different addresses can still refer to the same physical machine.
+    comment: Normalized endpoints and known HACS aliases are checked, but other aliases cannot be correlated.
 
   # Silver
   action-exceptions: done
@@ -49,21 +49,19 @@ rules:
   reauthentication-flow:
     status: exempt
     comment: The local API does not require credentials.
-  test-coverage:
-    status: todo
-    comment: More tests are needed for the expanded sensor, event and control platforms.
+  test-coverage: done
 
   # Gold
   devices:
     status: todo
-    comment: Replace the prototype entry-based identifier with a stable machine identifier.
+    comment: Device metadata and entities share the original identifier. No verifiable hardware identifier is available.
   diagnostics: done
   discovery-update-info:
     status: todo
-    comment: Match discovered addresses to an existing machine by its stable device ID.
+    comment: Never retarget an existing machine based on an unverified advertisement.
   discovery:
-    status: todo
-    comment: Use Zeroconf once it can be matched to the same device identity as manual setup.
+    status: done
+    comment: First-entry Zeroconf with explicit confirmation and a telemetry probe, without a unique ID.
   docs-data-update: todo
   docs-examples: todo
   docs-known-limitations: todo
@@ -82,7 +80,7 @@ rules:
   icon-translations: done
   reconfiguration-flow:
     status: todo
-    comment: Verify the new endpoint belongs to the same machine before updating an entry.
+    comment: Blocked until the client can verify the same immutable identity at a new endpoint.
   repair-issues:
     status: todo
     comment: Review user-actionable failure cases for control and firmware updates.

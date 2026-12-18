@@ -4,10 +4,10 @@ import asyncio
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, field
+from typing import cast
 
 from aiohttp import ClientWebSocketResponse
 
-from ._protocol import parse_notes
 from .exceptions import GaggiMateConnectionError, GaggiMateDeviceError
 from .models import DeviceSnapshot, FirmwareStatus, HardwareScaleStatus, MachineEvent, MachineStatus
 
@@ -23,7 +23,9 @@ class Connection:
     change: asyncio.Event = field(default_factory=asyncio.Event)
     fields: dict[str, object] = field(default_factory=lambda: {})
     events: asyncio.Queue[MachineEvent] = field(default_factory=lambda: asyncio.Queue(64))
-    pending: dict[str, asyncio.Future[dict[str, object]]] = field(default_factory=lambda: {})
+    pending: dict[str, tuple[str, asyncio.Future[dict[str, object]]]] = field(
+        default_factory=lambda: {}
+    )
     reader: asyncio.Task[None] | None = None
     failure: GaggiMateConnectionError | None = None
     steam_pending: tuple[bool, float] | None = None
@@ -41,25 +43,27 @@ class Connection:
     hardware_scale: HardwareScaleStatus | None = None
     control_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
+    def notify_change(self) -> None:
+        self.revision += 1
+        self.change.set()
+        self.change = asyncio.Event()
+
 
 def is_active_process(value: object) -> bool:
-    return _process_state(value).get("a") == 1
+    return isinstance(value, dict) and cast(dict[str, object], value).get("a") == 1
 
 
-def _process_state(value: object) -> dict[str, object]:
-    try:
-        return parse_notes(value)
-    except GaggiMateDeviceError:
-        return {}
-
-
-def process_active(connection: Connection) -> bool:
-    return _process_state(connection.fields.get("process")).get("a") == 1
-
-
-def other_process_active(connection: Connection) -> bool:
-    process = _process_state(connection.fields.get("process"))
-    return process.get("a") == 1 and process.get("s") != "grind"
+def process_active(connection: Connection, *, exclude_grind: bool = False) -> bool:
+    value = connection.fields.get("process")
+    if value is None:
+        return False
+    if not isinstance(value, dict):
+        raise GaggiMateDeviceError("Process state is unknown")
+    process = cast(dict[str, object], value)
+    active = process.get("a")
+    if type(active) is not int or active not in (0, 1):
+        raise GaggiMateDeviceError("Process state is unknown")
+    return active == 1 and not (exclude_grind and process.get("s") == "grind")
 
 
 def firmware_updating(connection: Connection) -> bool:

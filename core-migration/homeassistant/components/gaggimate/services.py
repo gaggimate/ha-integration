@@ -32,13 +32,20 @@ class GaggiMateServiceArgument(StrEnum):
     KEEP_ANNOTATED = "keep_annotated"
 
 
+def _retention_limit(value: object) -> int:
+    """Reject booleans and fractional limits instead of truncating to one shot."""
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    if type(value) is not int or value < 1:
+        raise probatio.Invalid("Expected a positive integer")
+    return value
+
+
 _TRIM_SHOT_HISTORY_SCHEMA = probatio.Schema(
     {
-        probatio.Required(GaggiMateServiceArgument.MAX_SHOTS): probatio.All(
-            probatio.Coerce(int), probatio.Range(min=1)
-        ),
+        probatio.Required(GaggiMateServiceArgument.MAX_SHOTS): _retention_limit,
         probatio.Optional(
-            GaggiMateServiceArgument.KEEP_ANNOTATED, default=False
+            GaggiMateServiceArgument.KEEP_ANNOTATED, default=True
         ): cv.boolean,
     }
 )
@@ -63,6 +70,14 @@ async def _async_trim_machine(
         _LOGGER.warning("Could not read shot history on %s: %s", machine, err)
         return True
 
+    if len(history) <= max_shots:
+        return False
+
+    # The client sends IDs as strings. A duplicate could delete a retained shot.
+    if len({str(shot.id) for shot in history}) != len(history):
+        _LOGGER.warning("Duplicate shot IDs on %s; skipping trim", machine)
+        return True
+
     history.sort(key=_shot_order)
     failed = False
     candidates = history
@@ -81,7 +96,7 @@ async def _async_trim_machine(
                 )
                 failed = True
             else:
-                if all(
+                if not shot.rating and all(
                     notes.get(field) in (None, "", 0) for field in _ANNOTATION_FIELDS
                 ):
                     candidates.append(shot)

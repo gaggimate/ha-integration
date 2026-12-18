@@ -42,6 +42,21 @@ index 50b13ca288..a545ef8302 100644
      "gardena_bluetooth": {
        "name": "Gardena Bluetooth",
        "integration_type": "device",
+diff --git a/homeassistant/generated/zeroconf.py b/homeassistant/generated/zeroconf.py
+--- a/homeassistant/generated/zeroconf.py
++++ b/homeassistant/generated/zeroconf.py
+@@ -540,6 +540,11 @@
+             "domain": "freebox",
+         },
+     ],
++    "_gaggimate._tcp.local.": [
++        {
++            "domain": "gaggimate",
++        },
++    ],
+     "_gasleser._tcp.local.": [
+         {
+             "domain": "energieleser",
 diff --git a/mypy.ini b/mypy.ini
 index db692c591e..8939400019 100644
 --- a/mypy.ini

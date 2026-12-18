@@ -92,7 +92,6 @@ async def async_setup_entry(
 class GaggiMateNumber(GaggiMateEntity, NumberEntity):
     """A setpoint backed by machine state and a client command."""
 
-    entity_description: GaggiMateNumberDescription
     _attr_mode = NumberMode.BOX
 
     def __init__(
@@ -100,31 +99,27 @@ class GaggiMateNumber(GaggiMateEntity, NumberEntity):
     ) -> None:
         """Initialize the number."""
         super().__init__(coordinator, description.key)
-        self.entity_description = description
+        self.entity_description = self._description = description
 
     @property
     @override
     def supported(self) -> bool:
         """Return whether the machine supports this setpoint."""
-        return self.entity_description.supported_fn(self.coordinator)
+        return self._description.supported_fn(self.coordinator)
 
     @property
     @override
-    def available(self) -> bool:
+    def available(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return whether this setpoint can currently be changed."""
-        return super().available and self.entity_description.available_fn(
-            self.coordinator
-        )
+        return super().available and self._description.available_fn(self.coordinator)
 
     @property
     @override
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the reported setpoint in its native unit."""
-        return self.entity_description.value_fn(self.coordinator)
+        return self._description.value_fn(self.coordinator)
 
     @override
     async def async_set_native_value(self, value: float) -> None:
         """Set the target in its native unit."""
-        await self.async_command(
-            self.entity_description.set_fn(self.coordinator, value)
-        )
+        await self.async_command(self._description.set_fn(self.coordinator, value))

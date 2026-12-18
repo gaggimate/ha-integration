@@ -9,6 +9,6 @@ trim_shot_history:
           max: 1000
           step: 1
     keep_annotated:
-      default: false
+      default: true
       selector:
         boolean: {}

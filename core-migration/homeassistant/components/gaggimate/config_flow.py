@@ -1,14 +1,16 @@
 """Configure a local GaggiMate connection."""
 
 from contextlib import aclosing
+from ipaddress import ip_address
 import logging
 from typing import Any, override
 
 from gaggimate_client import GaggiMateError
 import probatio
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .client import async_first_sample, create_client
 from .const import DEFAULT_PORT, DOMAIN
@@ -22,41 +24,103 @@ _SCHEMA = probatio.Schema(
 )
 
 
+def _normalize_host(host: str) -> str:
+    """Compare endpoints without changing the historical registry prefix."""
+    host = host.strip().lower().removesuffix(".")
+    try:
+        return str(ip_address(host))
+    except ValueError:
+        return host
+
+
 class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up GaggiMate by its local network address."""
+
+    VERSION = 2
+    _host: str
+    _port: int
+
+    def _configured(self, host: str, port: int) -> bool:
+        """Reject known endpoints, including HACS Zeroconf hostname aliases."""
+        for entry in self._async_current_entries():
+            if self.source == SOURCE_ZEROCONF:
+                return True
+            if entry.data.get(CONF_PORT, DEFAULT_PORT) != port:
+                continue
+            saved_host = entry.data.get(CONF_HOST)
+            if (
+                isinstance(saved_host, str) and host == _normalize_host(saved_host)
+            ) or (
+                entry.source == SOURCE_ZEROCONF
+                and entry.unique_id
+                and host == _normalize_host(entry.unique_id)
+            ):
+                return True
+        return False
+
+    @override
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> ConfigFlowResult:
+        """Offer only the first machine; DNS names and TXT records are not IDs."""
+        await self._async_handle_discovery_without_unique_id()
+        self._host = discovery_info.host
+        self._port = discovery_info.port or DEFAULT_PORT
+        self.context["title_placeholders"] = {"name": self._host}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect to the advertised address only after explicit confirmation."""
+        errors = {}
+        if user_input is not None:
+            result = await self._async_validate(self._host, self._port)
+            if not isinstance(result, str):
+                return result
+            errors["base"] = result
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            description_placeholders={"host": self._host, "port": str(self._port)},
+            errors=errors,
+        )
 
     @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Validate the address and confirm that the machine sends telemetry."""
-        errors: dict[str, str] = {}
+        errors = {}
         if user_input is not None:
-            host: str = user_input[CONF_HOST].strip().lower().removesuffix(".")
-            port: int = user_input[CONF_PORT]
-            entry_data = {CONF_HOST: host, CONF_PORT: port}
-            self._async_abort_entries_match(entry_data)
-            try:
-                client = create_client(self.hass, host, port)
-            except ValueError:
-                errors[CONF_HOST] = "invalid_host"
-            else:
-                try:
-                    async with client, aclosing(client.snapshots()) as stream:
-                        await async_first_sample(stream)
-                except GaggiMateError:
-                    errors["base"] = "cannot_connect"
-                except Exception:
-                    _LOGGER.exception(
-                        "Unexpected error validating a GaggiMate connection"
-                    )
-                    errors["base"] = "unknown"
-                else:
-                    self._async_abort_entries_match(entry_data)
-                    return self.async_create_entry(title=host, data=entry_data)
-
+            host = _normalize_host(user_input[CONF_HOST])
+            result = await self._async_validate(host, user_input[CONF_PORT])
+            if not isinstance(result, str):
+                return result
+            errors[CONF_HOST if result == "invalid_host" else "base"] = result
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(_SCHEMA, user_input),
             errors=errors,
+        )
+
+    async def _async_validate(self, host: str, port: int) -> ConfigFlowResult | str:
+        """Require live telemetry and check again for races during the probe."""
+        if self._configured(host, port):
+            return self.async_abort(reason="already_configured")
+        try:
+            client = create_client(self.hass, host, port)
+        except ValueError:
+            return "invalid_host"
+        try:
+            async with client, aclosing(client.snapshots()) as stream:
+                await async_first_sample(stream)
+        except GaggiMateError:
+            return "cannot_connect"
+        except Exception:
+            _LOGGER.exception("Unexpected error validating a GaggiMate connection")
+            return "unknown"
+        if self._configured(host, port):
+            return self.async_abort(reason="already_configured")
+        return self.async_create_entry(
+            title=host, data={CONF_HOST: host, CONF_PORT: port}
         )

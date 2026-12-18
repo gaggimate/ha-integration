@@ -66,6 +66,36 @@ class HistoryTests(DeviceTestCase):
             with self.assertRaises(GaggiMateDeviceError):
                 await asyncio.wait_for(client.fetch_history(), 2)
 
+    async def test_notes_require_an_explicit_result(self) -> None:
+        """Never interpret an incomplete reply as permission to trim a shot."""
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            replies: list[dict[str, object]] = [{}, {"notes": None}, {"notes": {}}]
+            for payload in replies:
+                request = await ws.receive_json()
+                self.assertEqual(request["tp"], "req:history:notes:get")
+                self.assertEqual(request["id"], "007")
+                await ws.send_json(
+                    {"tp": "res:history:notes:get", "rid": request["rid"], **payload}
+                )
+
+        client = await self.command_device(stream)
+        async with client, asyncio.timeout(2):
+            for _ in range(2):
+                with self.assertRaises(GaggiMateDeviceError):
+                    await client.get_history_notes("007")
+            self.assertEqual(await client.get_history_notes("007"), {})
+
+    async def test_invalid_recent_limits(self) -> None:
+        """Reject invalid limits before making a device request."""
+        client = await self.command_device(self._no_commands)
+        for limit in (True, 0, 51):
+            with self.assertRaises(ValueError):
+                await client.fetch_recent_shots(limit)
+
+    async def _no_commands(self, ws: web.WebSocketResponse) -> None:
+        self.fail("Invalid limits must not open a connection")
+
     async def test_delete_uses_exact_legacy_id(self) -> None:
         """Pass an opaque legacy ID to the firmware unchanged."""
 

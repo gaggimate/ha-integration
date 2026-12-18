@@ -2,10 +2,10 @@
 
 import asyncio
 from math import isfinite
-from typing import Literal
+from typing import Literal, cast
 
-from ._protocol import decode_profile, parse_notes, parse_profile_summaries
-from ._state import Connection, other_process_active, process_active
+from ._protocol import decode_profile, parse_profile_summaries
+from ._state import Connection, process_active
 from ._transport import Transport
 from .exceptions import GaggiMateDeviceError, GaggiMateTimeoutError
 from .models import ProfileSummary
@@ -67,11 +67,21 @@ class MachineControls(Transport):
         connection = self._require_connection()
         self._require_fresh_status(connection)
         system = connection.fields.get("sys")
-        if parse_notes(system).get("s") not in (None, "ready"):
-            raise GaggiMateDeviceError("GaggiMate is not ready")
+        if system is None:
+            return
+        if not isinstance(system, dict):
+            raise GaggiMateDeviceError("Controller state is unknown")
+        details = cast(dict[str, object], system)
+        state = details.get("s")
+        if state not in (None, "ready"):
+            raise GaggiMateDeviceError(
+                f"GaggiMate is not ready: {state} {details.get('m', '')}".rstrip()
+            )
 
     async def start_brew(self, *, ignore_warnings: bool = False) -> None:
         """Start a brew; firmware may emit a confirmation event rather than start."""
+        if type(ignore_warnings) is not bool:
+            raise ValueError("ignore_warnings must be a boolean")
         self._require_ready()
         if ignore_warnings:
             await self._command("req:process:activate", ignoreWarnings=True)
@@ -154,9 +164,9 @@ class MachineControls(Transport):
             return
         if enabled:
             self._require_ready()
-            if process_active(connection):
+            if process_active(connection, exclude_grind=True):
                 raise GaggiMateDeviceError("Another process is running")
-        elif other_process_active(connection):
+        elif process_active(connection, exclude_grind=True):
             return
         kind = "req:grind:activate" if enabled else "req:grind:deactivate"
         await self._send(connection, {"tp": kind})
@@ -234,7 +244,8 @@ def _numeric(value: object) -> float | None:
 
 
 def _grind_value(connection: Connection, mode: int, key: str) -> float:
-    if connection.fields.get("gt") != mode:
+    target_type = connection.fields.get("gt")
+    if type(target_type) is not int or target_type != mode:
         raise GaggiMateDeviceError("Grind target type does not match the request")
     current = _numeric(connection.fields.get(key))
     if current is None:

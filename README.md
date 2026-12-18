@@ -4,7 +4,8 @@ Local GaggiMate protocol client for a future Home Assistant Core integration. It
 It does not import Home Assistant. A single background reader routes telemetry, events and
 request replies. Opening the client does not send application commands. Changes in the reported update
 flag can trigger a read-only firmware-settings refresh.
-The existing HACS integration is not modified and does not depend on this package.
+This branch is **not a HACS installation or update**. It contains the client and a separate
+Core migration snapshot. Do not replace the live HACS distribution with this branch.
 
 ## Usage
 
@@ -78,14 +79,52 @@ This package requires Python 3.14 or newer.
 ```sh
 python3.14 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m coverage run -m unittest discover -s tests
+.venv/bin/python -m coverage report
 .venv/bin/python -m ruff check .
 .venv/bin/python -m mypy
 .venv/bin/pyright --pythonpath .venv/bin/python
 .venv/bin/python -m build
+.venv/bin/python -m twine check --strict dist/*
+.venv/bin/python .github/check_dist.py
 ```
 
 Tests use synthetic WebSocket messages and a loopback fake device. No real device is
-needed. Before publishing, confirm the distribution name, license, maintainers, and
-release process with the GaggiMate maintainers. No repository or PyPI release has been
-created for this prototype.
+needed. CI enforces 95% combined statement and branch coverage, then tests the built wheel
+without `PYTHONPATH`. Start with a clean `dist/` directory. The hash-locked `requirements.txt`
+is for Linux CI; the client only requires aiohttp and yarl at runtime.
+
+The suite includes Hypothesis-generated protocol data, concurrent requests, cancellation,
+12,288 telemetry frames plus 1,536 events under backpressure, and 50 disconnect cycles.
+It checks that reader tasks, sockets and queued data are released. This is accelerated
+simulation, not a long-running hardware or process-memory test.
+
+## Dependency maintenance
+
+On the default branch, Dependabot checks pip and Actions weekly. The audit workflow checks
+locked versions against public vulnerability advisories weekly, on dependency PRs and on
+manual dispatch. It sends package names and versions to PyPI, not device data. Enable
+Dependabot alerts and security updates separately in GitHub. Review compatibility with
+Core's aiohttp and yarl pins before merging updates. Regenerate hashes with a stable uv:
+
+```sh
+printf '%s\n' 'hatchling>=1.33.0' | uv pip compile pyproject.toml - --extra dev --python-version 3.14 --python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes -o requirements.txt
+```
+
+## Release checklist
+
+Publication is disabled by default. A push, PR, tag alone or GitHub prerelease cannot publish.
+
+1. Agree on the package name, source repository, maintainers and OSI-approved license with the
+   project owners. Add the SPDX license expression, `LICENSE`, authors or maintainers and final
+   repository URL. Review the changelog and remove prototype wording before release.
+2. Set the same stable `X.Y.Z` version in `pyproject.toml`, the Core manifest and registration
+   patch. Run CI. Never merge this client-only layout over an active HACS distribution.
+3. Configure the GitHub `pypi` environment with required reviewers and protected release tags.
+   Register the exact owner, repository, `release.yml` workflow and `pypi` environment as a
+   PyPI Trusted Publisher. Do not add a PyPI token. Only then enable the repository variable
+   `ENABLE_PYPI_PUBLISH=true`.
+4. Publish a GitHub Release for `vX.Y.Z` from the reviewed commit. CI checks the tag and
+   metadata and uploads the tested distributions. Approve the separate environment job to
+   publish those artifacts via OIDC. Verify the PyPI files before submitting the Core pin.
+   Disable the variable again to suspend future publication.

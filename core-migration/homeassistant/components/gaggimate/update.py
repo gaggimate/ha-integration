@@ -8,6 +8,7 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import GaggiMateConfigEntry, GaggiMateCoordinator
@@ -17,7 +18,7 @@ PARALLEL_UPDATES = 0
 
 type FirmwareComponent = Literal["display", "controller", "both"]
 
-_DISPLAY_PHASE = 1
+_DISPLAY_PHASES = (1, 2)  # Firmware and display filesystem.
 _CONTROLLER_PHASE = 3
 _FINISHED_PHASE = 4
 
@@ -27,7 +28,7 @@ async def async_setup_entry(
     entry: GaggiMateConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up firmware update entities once OTA settings are reported."""
+    """Set up firmware update entities when OTA support becomes known."""
     coordinator = entry.runtime_data
     async_add_supported(
         entry,
@@ -40,7 +41,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
+class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """Install the firmware offered by the device's current update channel."""
 
     _attr_device_class = UpdateDeviceClass.FIRMWARE
@@ -54,22 +55,24 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
         """Initialize the update entity for a firmware target."""
         super().__init__(coordinator, key)
         self._attr_translation_key = key
-        self._component = component
+        self._component: FirmwareComponent = component
 
     @property
     @override
     def supported(self) -> bool:
-        """Return whether the machine has reported OTA settings."""
+        """Recognize legacy telemetry, OTA settings and externally started updates."""
         firmware = self.coordinator.snapshot.firmware
         return (
-            firmware.update_channel is not None
+            self.coordinator.state.update_available is not None
+            or firmware.update_channel is not None
+            or firmware.updating
             or firmware.display_update_available is not None
             or firmware.controller_update_available is not None
         )
 
     @property
     @override
-    def installed_version(self) -> str | None:
+    def installed_version(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the installed version or version pair for this target."""
         firmware = self.coordinator.snapshot.firmware
         display = firmware.display_version
@@ -80,11 +83,13 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
             return controller
         if display is None or controller is None:
             return None
-        return display if display == controller else f"{display} / {controller}"
+        if display == controller:
+            return display
+        return f"Display {display}, Controller {controller}"
 
     @property
     @override
-    def latest_version(self) -> str | None:
+    def latest_version(self) -> str | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the offered version, or the installed version if up to date."""
         firmware = self.coordinator.snapshot.firmware
         flags: tuple[bool | None, ...]
@@ -99,7 +104,7 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
             )
         if True in flags:
             return firmware.latest_version
-        if False in flags:
+        if None not in flags:
             return self.installed_version
         return None
 
@@ -110,20 +115,20 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
 
     @property
     @override
-    def in_progress(self) -> bool:
+    def in_progress(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return whether a device-wide firmware update is running."""
         return self.coordinator.snapshot.firmware.updating
 
     @property
     @override
-    def update_percentage(self) -> int | None:
+    def update_percentage(self) -> int | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the percentage for an active phase relevant to this target."""
         firmware = self.coordinator.snapshot.firmware
         if not firmware.updating:
             return None
         if (
-            firmware.phase == _FINISHED_PHASE
-            or (firmware.phase == _DISPLAY_PHASE and self._component != "controller")
+            (firmware.phase == _FINISHED_PHASE and firmware.flashed)
+            or (firmware.phase in _DISPLAY_PHASES and self._component != "controller")
             or (firmware.phase == _CONTROLLER_PHASE and self._component != "display")
         ):
             return firmware.progress
@@ -134,6 +139,12 @@ class GaggiMateUpdate(GaggiMateEntity, UpdateEntity):
         self, version: str | None, backup: bool, **kwargs: object
     ) -> None:
         """Install the offered firmware without a version or backup override."""
+        if self.installed_version is None:
+            raise ServiceValidationError(
+                translation_domain="update",
+                translation_key="no_update_available",
+                translation_placeholders={"entity_id": self.entity_id},
+            )
         await self.async_command(
             self.coordinator.client.start_firmware_update(self._component)
         )

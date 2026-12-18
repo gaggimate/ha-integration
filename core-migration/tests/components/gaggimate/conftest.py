@@ -41,12 +41,14 @@ class FakeClient:
         temperature: float | None,
         pressure_supported: bool,
         settings: dict[str, object] | None = None,
+        *,
+        fields: dict[str, object] | None = None,
     ) -> None:
         """Queue a device snapshot with a valid zero pressure reading."""
         self.updates.put_nowait(
             DeviceSnapshot(
                 MachineStatus(temperature, 0),
-                {"cp": pressure_supported},
+                {"cp": pressure_supported, **(fields or {})},
                 {},
                 None,
                 FirmwareStatus(settings or {}, None, None, False),

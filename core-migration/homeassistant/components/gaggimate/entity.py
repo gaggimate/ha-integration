@@ -20,12 +20,13 @@ class GaggiMateEntity(CoordinatorEntity[GaggiMateCoordinator]):
     _attr_has_entity_name = True
 
     def __init__(self, coordinator: GaggiMateCoordinator, key: str) -> None:
-        """Initialize an entity using the prototype's entry-based identifier."""
+        """Initialize an entity in the original registry namespace."""
         super().__init__(coordinator)
-        entry_id = coordinator.config_entry.entry_id
-        self._attr_unique_id = f"{entry_id}_{key}"
+        self._attr_unique_id = f"{coordinator.registry_id}_{key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry_id)}, name="GaggiMate", manufacturer="GaggiMate"
+            identifiers={(DOMAIN, coordinator.registry_id)},
+            name="GaggiMate",
+            manufacturer="GaggiMate",
         )
 
     @property

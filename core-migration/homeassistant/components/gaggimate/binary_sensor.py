@@ -94,37 +94,35 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):
+class GaggiMateBinarySensor(GaggiMateEntity, BinarySensorEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """A binary condition reported by GaggiMate."""
-
-    entity_description: GaggiMateBinaryDescription
 
     def __init__(
         self, coordinator: GaggiMateCoordinator, description: GaggiMateBinaryDescription
     ) -> None:
         """Initialize a binary sensor."""
         super().__init__(coordinator, description.key)
-        self.entity_description = description
+        self.entity_description = self._description = description
 
     @property
     @override
     def supported(self) -> bool:
         """Return whether the condition is supported."""
-        if self.entity_description.supported is not None:
-            return self.entity_description.supported(self.coordinator)
+        if self._description.supported is not None:
+            return self._description.supported(self.coordinator)
         return self.is_on is not None
 
     @property
     @override
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return whether the condition holds."""
-        return self.entity_description.read(self.coordinator)
+        return self._description.read(self.coordinator)
 
     @property
     @override
-    def extra_state_attributes(self) -> Mapping[str, object] | None:
+    def extra_state_attributes(self) -> Mapping[str, object] | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the warnings that blocked the current brew start."""
-        if self.entity_description.key != "brew_confirm_pending":
+        if self._description.key != "brew_confirm_pending":
             return None
         return {
             "warnings": [

@@ -77,38 +77,34 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateSwitch(GaggiMateEntity, SwitchEntity):
+class GaggiMateSwitch(GaggiMateEntity, SwitchEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """A switch backed by machine state and a client command."""
-
-    entity_description: GaggiMateSwitchDescription
 
     def __init__(
         self, coordinator: GaggiMateCoordinator, description: GaggiMateSwitchDescription
     ) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, description.key)
-        self.entity_description = description
+        self.entity_description = self._description = description
 
     @property
     @override
     def supported(self) -> bool:
         """Return whether the machine supports this switch."""
-        return self.entity_description.supported_fn(self.coordinator)
+        return self._description.supported_fn(self.coordinator)
 
     @property
     @override
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool | None:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return the reported switch state."""
-        return self.entity_description.state_fn(self.coordinator)
+        return self._description.state_fn(self.coordinator)
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the switch on."""
-        await self.async_command(self.entity_description.set_fn(self.coordinator, True))
+        await self.async_command(self._description.set_fn(self.coordinator, True))
 
     @override
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the switch off."""
-        await self.async_command(
-            self.entity_description.set_fn(self.coordinator, False)
-        )
+        await self.async_command(self._description.set_fn(self.coordinator, False))

@@ -136,30 +136,26 @@ async def async_setup_entry(
 class GaggiMateButton(GaggiMateEntity, ButtonEntity):
     """A button backed by a GaggiMate client command."""
 
-    entity_description: GaggiMateButtonDescription
-
     def __init__(
         self, coordinator: GaggiMateCoordinator, description: GaggiMateButtonDescription
     ) -> None:
         """Initialize the button."""
         super().__init__(coordinator, description.key)
-        self.entity_description = description
+        self.entity_description = self._description = description
 
     @property
     @override
     def supported(self) -> bool:
         """Return whether the machine supports this command."""
-        return self.entity_description.supported_fn(self.coordinator)
+        return self._description.supported_fn(self.coordinator)
 
     @property
     @override
-    def available(self) -> bool:
+    def available(self) -> bool:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Return whether the command is available in the current state."""
-        return super().available and self.entity_description.available_fn(
-            self.coordinator
-        )
+        return super().available and self._description.available_fn(self.coordinator)
 
     @override
     async def async_press(self) -> None:
         """Run the button command."""
-        await self.async_command(self.entity_description.press_fn(self.coordinator))
+        await self.async_command(self._description.press_fn(self.coordinator))

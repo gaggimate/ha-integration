@@ -73,7 +73,7 @@ async def async_setup_entry(
     )
 
 
-class GaggiMateEvent(GaggiMateEntity, EventEntity):
+class GaggiMateEvent(GaggiMateEntity, EventEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
     """Expose a group of known machine events."""
 
     def __init__(

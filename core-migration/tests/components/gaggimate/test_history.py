@@ -43,7 +43,7 @@ def _shot(shot_id: int | str, timestamp: int) -> ShotRecord:
 
 
 async def test_trim_in_retention_order(hass: HomeAssistant) -> None:
-    """Use timestamp first, then numeric ID, and skip notes by default."""
+    """Use timestamp then numeric ID and skip notes only on explicit opt-out."""
     client = _add_machine(hass, "Kitchen")
     client.fetch_history.return_value = [
         _shot("10", 1),
@@ -55,7 +55,7 @@ async def test_trim_in_retention_order(hass: HomeAssistant) -> None:
     await hass.services.async_call(
         DOMAIN,
         GaggiMateService.TRIM_SHOT_HISTORY,
-        {GaggiMateServiceArgument.MAX_SHOTS: 1},
+        {"max_shots": "1", "keep_annotated": False},
         blocking=True,
     )
 
@@ -83,10 +83,7 @@ async def test_trim_keeps_annotated_and_unchecked_shots(hass: HomeAssistant) -> 
         await hass.services.async_call(
             DOMAIN,
             GaggiMateService.TRIM_SHOT_HISTORY,
-            {
-                GaggiMateServiceArgument.MAX_SHOTS: 1,
-                GaggiMateServiceArgument.KEEP_ANNOTATED: True,
-            },
+            {GaggiMateServiceArgument.MAX_SHOTS: 1},
             blocking=True,
         )
 
@@ -105,8 +102,10 @@ async def test_trim_isolates_machine_failures(hass: HomeAssistant) -> None:
     unreadable.fetch_history.side_effect = GaggiMateDeviceError("Unreadable history")
     partial = _add_machine(hass, "Partial")
     partial.fetch_history.return_value = [_shot(1, 1), _shot(2, 2), _shot(3, 3)]
+    partial.get_history_notes.return_value = {}
     partial.delete_history_item.side_effect = [GaggiMateDeviceError("Rejected"), None]
     healthy = _add_machine(hass, "Healthy")
+    healthy.get_history_notes.return_value = {}
     healthy.fetch_history.return_value = [_shot(4, 1), _shot(5, 2)]
 
     with pytest.raises(HomeAssistantError) as exc_info:
@@ -126,14 +125,60 @@ async def test_trim_isolates_machine_failures(hass: HomeAssistant) -> None:
     healthy.delete_history_item.assert_awaited_once_with(4)
 
 
-async def test_trim_rejects_zero(hass: HomeAssistant) -> None:
-    """Reject a zero retention limit before reading history."""
+async def test_trim_protects_index_rating(hass: HomeAssistant) -> None:
+    """Keep a rated shot even if the notes response omits the rating."""
+    client = _add_machine(hass, "Kitchen")
+    client.fetch_history.return_value = [
+        ShotRecord(1, 1, duration_ms=0, rating=4, flags=0),
+        _shot("old", 2),
+        _shot("new", 3),
+    ]
+    client.get_history_notes.return_value = {}
+    await hass.services.async_call(
+        DOMAIN,
+        GaggiMateService.TRIM_SHOT_HISTORY,
+        {"max_shots": 1, "keep_annotated": True},
+        blocking=True,
+    )
+    client.delete_history_item.assert_awaited_once_with("old")
+
+
+async def test_trim_duplicate_wire_id(hass: HomeAssistant) -> None:
+    """Never delete a shot that shares its wire ID with a retained shot."""
+    client = _add_machine(hass, "Kitchen")
+    client.fetch_history.return_value = [_shot(1, 1), _shot("1", 2)]
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            GaggiMateService.TRIM_SHOT_HISTORY,
+            {"max_shots": 1, "keep_annotated": False},
+            blocking=True,
+        )
+    assert exc_info.value.translation_key == "trim_problems"
+    client.delete_history_item.assert_not_awaited()
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+async def test_trim_within_limit(hass: HomeAssistant, count: int) -> None:
+    """Skip all note reads and deletes when nothing can be trimmed."""
+    client = _add_machine(hass, "Kitchen")
+    client.fetch_history.return_value = [_shot(i, i) for i in range(count)]
+    await hass.services.async_call(
+        DOMAIN, GaggiMateService.TRIM_SHOT_HISTORY, {"max_shots": 2}, blocking=True
+    )
+    client.get_history_notes.assert_not_awaited()
+    client.delete_history_item.assert_not_awaited()
+
+
+@pytest.mark.parametrize("limit", [0, -1, True, 1.9, "1.9", None])
+async def test_trim_rejects_invalid_limit(hass: HomeAssistant, limit: object) -> None:
+    """Reject unsafe retention limits before reading history."""
     client = _add_machine(hass, "Kitchen")
     with pytest.raises(probatio.Invalid):
         await hass.services.async_call(
             DOMAIN,
             GaggiMateService.TRIM_SHOT_HISTORY,
-            {GaggiMateServiceArgument.MAX_SHOTS: 0},
+            {GaggiMateServiceArgument.MAX_SHOTS: limit},
             blocking=True,
         )
     client.fetch_history.assert_not_awaited()

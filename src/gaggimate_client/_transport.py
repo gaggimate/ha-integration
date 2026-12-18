@@ -27,6 +27,7 @@ from .models import DeviceSnapshot, MachineEvent, MachineStatus
 _LOGGER = logging.getLogger(__name__)
 _MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 _OTA_REFRESH_DELAY = 2.0
+_REQUEST_TIMEOUT = 30.0
 
 
 class Transport:
@@ -178,7 +179,9 @@ class Transport:
             if connection.failure is not None:
                 raise connection.failure
             await connection.change.wait()
-        return connection.events.get_nowait()
+        event = connection.events.get_nowait()
+        connection.events.task_done()
+        return event
 
     async def _read_messages(self, connection: Connection) -> None:
         """Dispatch messages from the only reader on this connection."""
@@ -207,7 +210,7 @@ class Transport:
             "GaggiMate WebSocket closed"
         )
         connection.change.set()
-        for waiter in connection.pending.values():
+        for _, waiter in connection.pending.values():
             if not waiter.done():
                 waiter.set_exception(connection.failure)
 
@@ -238,7 +241,8 @@ class Transport:
                     connection.ready = True
                     connection.updates.append(status)
         elif isinstance(kind, str):
-            if kind == "res:ota-settings" and not payload.get("error"):
+            accepted = not payload.get("error") and payload.get("success") is not False
+            if kind == "res:ota-settings" and accepted:
                 apply_update_settings(connection, payload)
             elif kind == "evt:ota-progress":
                 if apply_update_progress(connection, payload):
@@ -250,21 +254,21 @@ class Transport:
             elif (
                 kind == "res:profiles:list"
                 and isinstance(payload.get("profiles"), list)
-                and not payload.get("error")
+                and accepted
             ):
                 connection.profiles = parse_profiles(payload["profiles"])
             rid = payload.get("rid")
-            if kind.startswith("res:") and isinstance(rid, str) and rid in connection.pending:
-                waiter = connection.pending[rid]
+            pending = connection.pending.get(rid) if isinstance(rid, str) else None
+            if pending is not None and kind == pending[0]:
+                waiter = pending[1]
                 if not waiter.done():
                     waiter.set_result(payload)
             elif kind.startswith(("evt:", "res:")):
                 if connection.events.full():
                     connection.events.get_nowait()
+                    connection.events.task_done()
                 connection.events.put_nowait(MachineEvent(kind, deepcopy(payload)))
-        connection.revision += 1
-        connection.change.set()
-        connection.change = asyncio.Event()
+        connection.notify_change()
 
     def _require_connection(self) -> Connection:
         connection = self._connection
@@ -273,6 +277,9 @@ class Transport:
         return connection
 
     def _require_fresh_status(self, connection: Connection) -> None:
+        # A control may have waited for the lock across a disconnect or reconnect.
+        if connection is not self._require_connection():
+            raise GaggiMateConnectionError("GaggiMate connection is no longer active")
         last_status = connection.last_status_at
         if (
             last_status is None
@@ -292,9 +299,9 @@ class Transport:
         connection = self._require_connection()
         rid = str(uuid4())
         waiter: asyncio.Future[dict[str, object]] = asyncio.get_running_loop().create_future()
-        connection.pending[rid] = waiter
+        connection.pending[rid] = ("res:" + kind.removeprefix("req:"), waiter)
         try:
-            async with asyncio.timeout(30):
+            async with asyncio.timeout(_REQUEST_TIMEOUT):
                 await self._send(connection, {**fields, "tp": kind, "rid": rid})
                 result = await waiter
         except TimeoutError as err:
