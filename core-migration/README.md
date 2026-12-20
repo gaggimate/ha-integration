@@ -62,6 +62,7 @@ Measurements arrive over a local WebSocket. Home Assistant does not poll. Sensor
 ## Troubleshooting and known limitations
 
 - If setup cannot connect, check that the web interface is reachable **from the Home Assistant host** and verify the host and port. If a `.local` hostname does not resolve there, use the IP address with a DHCP reservation.
+- If history trimming reports unreadable notes, check the affected shots in the machine's web interface. [Firmware v1.10.0](https://github.com/jniebuhr/gaggimate/blob/v1.10.0/src/display/plugins/ShotHistoryPlugin.cpp#L669-L676) can return `notes: null` both when no notes file exists and when it cannot open the file. With `keep_annotated` enabled, these shots are retained and trimming reports a failure. An explicit empty object (`{}`) is different: it confirms empty notes. Do not disable annotation protection just to suppress this error.
 - If pressure is absent, check whether the device supports it and whether the entity is disabled. A reading of 0 bar is not a detection failure.
 - For a support report, download diagnostics from the integration menu. The report contains connection and pressure-capability flags, not addresses or raw telemetry.
 - Setup checks normalized host and port and known legacy discovery names. Other aliases, including an IP address and an unrelated DNS name for the same machine, can still create duplicate entries.
@@ -86,4 +87,4 @@ Firmware installation, switching to nightly, cleaning cycles, deleting shots, wa
 
 ## Remaining upstream work
 
-Publish the client from a public tagged CI release after licensing is settled. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Verified identity is still required for address changes and alias detection. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.
+Publish the Apache-2.0 client from a public tagged CI release. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Verified identity is still required for address changes and alias detection. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.

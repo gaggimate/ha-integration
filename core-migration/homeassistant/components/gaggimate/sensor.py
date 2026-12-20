@@ -27,7 +27,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add sensors when their measurements or capabilities become known."""
-    descriptions = SENSORS
+    descriptions: tuple[GaggiMateSensorDescription, ...] = SENSORS
     if CONF_LEGACY_HOST in entry.data:
         descriptions += LEGACY_SENSORS
     async_add_supported(

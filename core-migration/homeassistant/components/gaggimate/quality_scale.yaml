@@ -12,7 +12,7 @@ rules:
   config-flow-test-coverage: done
   dependency-transparency:
     status: todo
-    comment: The client still needs license metadata and automated public releases to PyPI.
+    comment: The client declares Apache-2.0 licensing but still needs a public, reproducible PyPI release.
   docs-actions: todo
   docs-conditions:
     status: exempt
