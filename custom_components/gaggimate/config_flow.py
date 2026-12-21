@@ -90,6 +90,8 @@ class GaggiMateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         hostname = discovery_info.hostname.rstrip(".")
         await self.async_set_unique_id(hostname)
         self._abort_if_unique_id_configured()
+        # Manually added entries use the entered host as unique ID, which is usually the IP address
+        self._async_abort_entries_match({CONF_HOST: host})
 
         # Try to validate connection
         try:
@@ -150,6 +152,8 @@ class GaggiMateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Set unique ID to prevent duplicate entries
                 await self.async_set_unique_id(info["unique_id"])
                 self._abort_if_unique_id_configured()
+                # Discovered entries use the mDNS hostname as unique ID but store the IP address
+                self._async_abort_entries_match({CONF_HOST: user_input[CONF_HOST]})
 
                 return self.async_create_entry(
                     title=info["title"],
