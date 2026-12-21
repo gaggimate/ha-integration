@@ -90,6 +90,10 @@ class GaggiMateConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         hostname = discovery_info.hostname.rstrip(".")
         await self.async_set_unique_id(hostname)
         self._abort_if_unique_id_configured()
+        # Manually added entries have the entered host as unique ID, so also compare the IP address
+        # Hosts are compared as text, without a DNS lookup: an entry added under another name for the
+        # device (e.g. "gaggimate" or "gaggimate.lan") is not matched and will be discovered again
+        self._async_abort_entries_match({CONF_HOST: host})
 
         # Try to validate connection
         try:
