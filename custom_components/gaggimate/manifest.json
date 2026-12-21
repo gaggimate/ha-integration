@@ -1,6 +1,7 @@
 {
   "domain": "gaggimate",
   "name": "GaggiMate",
+  "after_dependencies": ["frontend", "http"],
   "codeowners": ["@gaggimate"],
   "config_flow": true,
   "dependencies": [],

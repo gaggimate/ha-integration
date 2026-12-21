@@ -3,3 +3,5 @@
 # a scripted native-Windows route exists (scripts/run_tests.ps1, see README).
 pytest-homeassistant-custom-component==0.13.375
 pytest-xdist  # pytest.ini addopts use -n; also a PHACC dependency, listed explicitly
+# PHACC does not pin it; newer habluetooth drops recover_adapter, which PHACC's Bluetooth fixture mocks.
+habluetooth==7.1.2
