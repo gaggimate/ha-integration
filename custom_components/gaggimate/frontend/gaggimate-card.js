@@ -82,7 +82,7 @@ class GaggiMateCard extends HTMLElement {
   }
 
   static getConfigElement() {
-    return undefined;
+    return document.createElement("gaggimate-card-editor");
   }
 
   setConfig(config) {
@@ -624,7 +624,83 @@ footer { display:flex; gap:8px; }
 @container (max-width: 300px) { .stats { grid-template-columns:repeat(2,1fr); } }
 `;
 
+const editorSchema = (machines) => [
+  { name: "device", selector: { select: { mode: "dropdown", options: machines } } },
+  { name: "name", selector: { text: {} } },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "show_chart", selector: { boolean: {} } },
+      { name: "show_stats", selector: { boolean: {} } },
+    ],
+  },
+];
+
+const EDITOR_LABELS = {
+  device: "Machine",
+  name: "Title",
+  show_chart: "Live shot graph",
+  show_stats: "Pressure, flow, weight and tank tiles",
+};
+
+class GaggiMateCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] ?? s.name;
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev.detail.value));
+      this.appendChild(this._form);
+    }
+    const machines = this._machines();
+    const key = machines.map((m) => m.value + m.label).join("|");
+    if (this._machinesKey !== key) {
+      this._machinesKey = key;
+      this._form.schema = editorSchema(machines);
+    }
+    this._form.hass = this._hass;
+    this._form.data = { show_chart: true, show_stats: true, ...this._config };
+  }
+
+  // Devices that own a GaggiMate current-temperature sensor, i.e. the machines the card can show.
+  _machines() {
+    const ids = new Set(
+      Object.values(this._hass.entities || {})
+        .filter((e) => e.platform === "gaggimate" && e.device_id && e.entity_id.endsWith("_current_temperature"))
+        .map((e) => e.device_id),
+    );
+    return [...ids]
+      .map((id) => {
+        const d = this._hass.devices?.[id];
+        return { value: id, label: d?.name_by_user || d?.name || id };
+      })
+      .sort((x, y) => x.label.localeCompare(y.label));
+  }
+
+  _changed(value) {
+    const config = { ...value };
+    // A picked machine replaces a hand-written prefix; empty fields drop out of the YAML.
+    if (config.device !== this._config.device) delete config.entity_prefix;
+    for (const k of ["device", "name"]) if (!config[k]) delete config[k];
+    for (const k of ["show_chart", "show_stats"]) if (config[k] === true) delete config[k];
+    this._config = config;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+}
+
 customElements.define("gaggimate-card", GaggiMateCard);
+customElements.define("gaggimate-card-editor", GaggiMateCardEditor);
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "gaggimate-card",

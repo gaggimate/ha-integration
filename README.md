@@ -619,12 +619,12 @@ type: custom:gaggimate-card
 
 The card shows the temperature against its target (with buttons to change the target), the machine mode and status, pressure, flow, weight and tank level, the selected profile and active warnings. It has a start/stop button that follows the mode, plus Flush and Tare. While a shot runs it switches to a shot view with a timer, the output weight against the target and a live pressure, flow and weight graph; the graph is drawn from the state updates the card receives, so it starts when the card is open. A pending [brew confirmation](#brew-confirmation) shows as a banner with Cancel and Brew anyway. Colours follow your Home Assistant theme.
 
-The card finds the GaggiMate machine by itself. With more than one machine, choose one with `entity_prefix` or `device`.
+The card finds the GaggiMate machine by itself. With more than one machine, pick one in the card's visual editor under **Machine**, or set `entity_prefix` or `device` in YAML. The editor also sets the title and turns the graph and tiles on or off.
 
 | Option | Description | Default |
 |--------|-------------|---------|
 | `entity_prefix` | Entity ID prefix of the machine, for example `gaggimate` for `sensor.gaggimate_current_temperature` | First GaggiMate machine |
-| `device` | Device ID of the machine (alternative to `entity_prefix`) | - |
+| `device` | Device ID of the machine; the editor's **Machine** dropdown sets it (alternative to `entity_prefix`) | - |
 | `name` | Title shown on the card | Device name |
 | `show_chart` | Show the live shot graph | `true` |
 | `show_stats` | Show the pressure, flow, weight and tank tiles | `true` |
