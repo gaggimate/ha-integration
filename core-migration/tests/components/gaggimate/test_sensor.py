@@ -10,9 +10,10 @@ from homeassistant.components.gaggimate.const import DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from .conftest import FakeClient
+from .conftest import DEVICE_ID, FakeClient
 
 _TEMPERATURE = "sensor.gaggimate_temperature"
 _PRESSURE = "sensor.gaggimate_pressure"
@@ -129,3 +130,28 @@ async def test_unexpected_setup_error(
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     assert not mock_client.open
+
+
+async def test_reconnect_wrong_installation(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    """Keep the old machine unavailable and block commands while checking a new socket."""
+    entry = mock_config_entry
+    entry.add_to_hass(hass)
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    mock_client.device_id = "54a45661-0cd8-4cef-8cca-434fbf1f0b0a"
+    mock_client.updates.put_nowait(None)
+    async with asyncio.timeout(5):
+        while mock_client.connections < 2:
+            await asyncio.sleep(0.01)
+        with pytest.raises(HomeAssistantError):
+            await entry.runtime_data.client.list_profiles()
+        mock_client.publish(99, True)
+        while mock_client.open:
+            await asyncio.sleep(0.01)
+    assert entry.unique_id == DEVICE_ID
+    assert _get_state(hass, _TEMPERATURE) == STATE_UNAVAILABLE
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -13,15 +13,17 @@ from gaggimate_client import (
     GaggiMateError,
     MachineDetails,
     MachineEvent,
+    normalize_device_id,
 )
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .client import async_first_sample
-from .const import CONF_LEGACY_HOST, DOMAIN
+from .client import async_probe
+from .const import CONF_LEGACY_HOST, CONF_REGISTRY_ID, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_RECONNECT_DELAY = 30
@@ -58,12 +60,24 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
     ) -> None:
         """Initialize the coordinator without connecting."""
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN)
-        self.registry_id: str = entry.data.get(CONF_LEGACY_HOST, entry.entry_id)
-        self.client = client
+        self.registry_id: str = entry.data.get(
+            CONF_REGISTRY_ID, entry.data.get(CONF_LEGACY_HOST, entry.entry_id)
+        )
+        self._client = client
+        self._verified = False
         self._machine_event_listeners: set[Callable[[MachineEvent], None]] = set()
         self.snapshot: DeviceSnapshot
         self.state: MachineDetails
         self.device_metadata = GaggiMateDeviceMetadata()
+
+    @property
+    def client(self) -> GaggiMateClient:
+        """Keep actions off a newly opened socket until its probe succeeds."""
+        if not self._verified:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="cannot_connect"
+            )
+        return self._client
 
     async def async_start(self) -> None:
         """Start the entry task and wait for its first usable reading."""
@@ -82,9 +96,11 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
         delay = 1
         while True:
             try:
-                async with self.client, aclosing(self.client.snapshots()) as stream:
-                    snapshot = await async_first_sample(stream)
+                async with self._client, aclosing(self._client.snapshots()) as stream:
+                    snapshot, device_id = await async_probe(self._client, stream)
+                    self._check_identity(device_id)
                     self._async_publish(snapshot)
+                    self._verified = True
                     if not first_sample.done():
                         first_sample.set_result(None)
                     delay = 1
@@ -94,6 +110,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
                         async for snapshot in stream:
                             self._async_publish(snapshot)
                     finally:
+                        self._verified = False
                         events.cancel()
                         metadata.cancel()
                         await asyncio.gather(events, metadata, return_exceptions=True)
@@ -112,16 +129,30 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
             await asyncio.sleep(delay)
             delay = min(delay * 2, _MAX_RECONNECT_DELAY)
 
+    @callback
+    def _check_identity(self, device_id: str | None) -> None:
+        """Pin a verified installation without renaming existing registry rows."""
+        entry = self.config_entry
+        expected = normalize_device_id(entry.unique_id)
+        if expected and device_id != expected:
+            raise GaggiMateConnectionError(
+                "GaggiMate installation ID missing or changed"
+            )
+        if not device_id or expected:
+            return
+        entries = self.hass.config_entries
+        if entries.async_entry_for_domain_unique_id(DOMAIN, device_id) is not None:
+            raise GaggiMateConnectionError("GaggiMate installation already configured")
+        entries.async_update_entry(entry, unique_id=device_id)
+
     async def _async_fetch_metadata(self) -> None:
         with suppress(GaggiMateError):
-            await self.client.fetch_update_settings()
-        with suppress(GaggiMateError):
-            await self.client.list_profiles()
+            await self._client.list_profiles()
 
     async def _async_read_events(self) -> None:
         with suppress(GaggiMateConnectionError):
             while True:
-                event = await self.client.next_event()
+                event = await self._client.next_event()
                 for listener in tuple(self._machine_event_listeners):
                     listener(event)
 
@@ -136,6 +167,8 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
     @callback
     def _async_publish(self, snapshot: DeviceSnapshot) -> None:
         firmware = snapshot.firmware
+        if device_id := firmware.device_id:
+            self._check_identity(device_id)
         metadata = GaggiMateDeviceMetadata(
             model=firmware.hardware_model or self.device_metadata.model,
             display_version=firmware.display_version

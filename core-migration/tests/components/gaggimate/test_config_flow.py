@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .conftest import FakeClient
+from .conftest import DEVICE_ID, FakeClient
 
 
 async def test_user_recovers_from_connection_failure(
@@ -87,7 +87,7 @@ async def test_duplicate_endpoint(
     assert mock_client.connections == 0
 
 
-def discovery_info() -> ZeroconfServiceInfo:
+def discovery_info(device_id: str = "untrusted") -> ZeroconfServiceInfo:
     """Build a discovery announcement with an untrusted TXT identifier."""
     address = IPv4Address("192.0.2.4")
     return ZeroconfServiceInfo(
@@ -97,7 +97,7 @@ def discovery_info() -> ZeroconfServiceInfo:
         hostname="coffee.local.",
         type="_gaggimate._tcp.local.",
         name="Coffee._gaggimate._tcp.local.",
-        properties={"id": "untrusted"},
+        properties={"id": device_id},
     )
 
 
@@ -154,3 +154,71 @@ async def test_legacy_endpoint(
     assert not mock_client.connections
     assert entry.data == {CONF_HOST: "192.0.2.5"}
     assert entry.unique_id == "coffee.local"
+
+
+async def test_manual_alias(hass: HomeAssistant, mock_client: FakeClient) -> None:
+    """Reject an alias without overwriting the user's endpoint."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=DEVICE_ID,
+        data={CONF_HOST: "coffee.local", CONF_PORT: 80},
+    )
+    entry.add_to_hass(hass)
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_USER},
+        data={CONF_HOST: "192.0.2.4", CONF_PORT: 80},
+    )
+    assert result.get("reason") == "already_configured"
+    assert entry.data[CONF_HOST] == "coffee.local"
+
+
+@pytest.mark.parametrize(
+    "reported", [None, "54a45661-0cd8-4cef-8cca-434fbf1f0b0a", DEVICE_ID]
+)
+async def test_verified_rediscovery(
+    hass: HomeAssistant, mock_client: FakeClient, reported: str | None
+) -> None:
+    """Only a matching socket may move an existing entry to a new address."""
+    old = {CONF_HOST: "192.0.2.3", CONF_PORT: 80, "legacy_host": "coffee.local"}
+    entry = MockConfigEntry(domain=DOMAIN, version=2, unique_id=DEVICE_ID, data=old)
+    entry.add_to_hass(hass)
+    mock_client.device_id = reported
+    mock_client.publish(93, True)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_ZEROCONF},
+        data=discovery_info(DEVICE_ID.upper()),
+    )
+    assert result.get("reason") == "already_configured"
+    assert mock_client.connections == 1
+    assert entry.data == (
+        {**old, CONF_HOST: "192.0.2.4", CONF_PORT: 8080}
+        if reported == DEVICE_ID
+        else old
+    )
+
+
+async def test_second_discovery(
+    hass: HomeAssistant, mock_client: FakeClient, mock_config_entry: MockConfigEntry
+) -> None:
+    """Verify TXT identity after confirmation, even with another machine present."""
+    mock_config_entry.add_to_hass(hass)
+    flow = hass.config_entries.flow
+    result = await flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF}, data=discovery_info(DEVICE_ID)
+    )
+    assert result.get("step_id") == "discovery_confirm"
+    assert not mock_client.connections
+    mock_client.publish(93, True)
+    result = await flow.async_configure(result["flow_id"], {})
+    assert result.get("errors") == {"base": "cannot_connect"}
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    mock_client.publish(93, True)
+    result = await flow.async_configure(result["flow_id"], {})
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == DEVICE_ID
+    await hass.async_block_till_done()

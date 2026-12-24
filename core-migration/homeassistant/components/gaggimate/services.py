@@ -186,7 +186,8 @@ async def _async_trim_shot_history(call: ServiceCall) -> None:
     failed_machines = [
         entry.title
         for entry in entries
-        if await _async_trim_machine(
+        if not entry.runtime_data.last_update_success
+        or await _async_trim_machine(
             entry.runtime_data.client, entry.title, max_shots, keep_annotated
         )
     ]

@@ -26,14 +26,14 @@ rules:
   entity-event-setup: done
   entity-unique-id:
     status: todo
-    comment: HACS and prototype registry IDs survive migration. Neither namespace identifies physical hardware.
+    comment: New identified installations use the UUID. Migrated and legacy entries retain their original registry namespace.
   has-entity-name: done
   runtime-data: done
   test-before-configure: done
   test-before-setup: done
   unique-config-entry:
     status: todo
-    comment: Normalized endpoints and known HACS aliases are checked, but other aliases cannot be correlated.
+    comment: UUIDs deduplicate aliases; legacy firmware only supports endpoint checks.
 
   # Silver
   action-exceptions: done
@@ -54,14 +54,14 @@ rules:
   # Gold
   devices:
     status: todo
-    comment: Device metadata and entities share the original identifier. No verifiable hardware identifier is available.
+    comment: New devices use the installation UUID when available. Existing device identifiers remain unchanged.
   diagnostics: done
   discovery-update-info:
     status: todo
-    comment: Never retarget an existing machine based on an unverified advertisement.
+    comment: Verified UUIDs allow endpoint updates; legacy devices require a stable address.
   discovery:
     status: done
-    comment: First-entry Zeroconf with explicit confirmation and a telemetry probe, without a unique ID.
+    comment: Confirm new machines and check telemetry and advertised UUIDs. First-entry fallback for legacy firmware.
   docs-data-update: todo
   docs-examples: todo
   docs-known-limitations: todo
@@ -80,7 +80,7 @@ rules:
   icon-translations: done
   reconfiguration-flow:
     status: todo
-    comment: Blocked until the client can verify the same immutable identity at a new endpoint.
+    comment: Manual reconfiguration still needs a flow for UUID-bound entries.
   repair-issues:
     status: todo
     comment: Review user-actionable failure cases for control and firmware updates.

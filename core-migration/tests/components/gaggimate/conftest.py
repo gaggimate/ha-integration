@@ -12,6 +12,8 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.components.gaggimate.const import DOMAIN
 from homeassistant.const import CONF_HOST, CONF_PORT
 
+DEVICE_ID = "2e5b7c58-65eb-4380-b639-dcd2dfd80f71"
+
 
 class FakeClient:
     """Simulate the public client contract without speaking the device protocol."""
@@ -23,6 +25,7 @@ class FakeClient:
         self.connections = 0
         self.open = False
         self.metadata_requests = 0
+        self.device_id: str | None = None
 
     @property
     def connected(self) -> bool:
@@ -34,9 +37,10 @@ class FakeClient:
         """Identify the current simulated connection."""
         return self.connections
 
-    async def fetch_update_settings(self) -> None:
+    async def fetch_device_id(self) -> str | None:
         """Record a read-only firmware metadata request."""
         self.metadata_requests += 1
+        return self.device_id
 
     async def list_profiles(self) -> dict[str, str]:
         """Return the fake profile list."""

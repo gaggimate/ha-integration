@@ -38,9 +38,11 @@ To remove it, open its entry in **Settings → Devices & services**, open the en
 
 ## Discovery and address changes
 
-With no existing entry, an announcement for `_gaggimate._tcp.local.` can suggest a machine. Verify the displayed IP and port before confirming. Home Assistant then checks for live temperature data. Add additional machines manually. Discovery never changes a saved endpoint.
+With [firmware PR #1126](https://github.com/jniebuhr/gaggimate/pull/1126), the display reports a persistent installation UUID in `res:ota-settings`. Manual setup and Zeroconf check this ID and live temperature on the same WebSocket. A new machine needs confirmation. For a known UUID, Home Assistant can update the host and port automatically only after the advertised `_gaggimate._tcp.local.` TXT `id` matches the live response. Manual aliases do not change the saved endpoint.
 
-A successful connection does **not** prove which machine is listening. Use a trusted network and a DHCP reservation or stable hostname. A reassigned IP or DNS name could redirect controls to another machine. If the machine moves, disable control automations and restore its original network mapping before use. In-place address changes are unavailable without a verifiable identifier. Removing and adding an entry is not an ID-preserving migration.
+Home Assistant checks the saved UUID on every connection. If it disappears (for example after a firmware downgrade) or changes after clearing the display's NVS identity, the entry stays unavailable. Check the address and restore the expected firmware or identity before resuming automations. A replacement installation is a different device. UUIDs are not authentication: use a trusted network.
+
+Older firmware without an ID still works. Discovery without a valid TXT ID only suggests the first machine; add others manually. Reserve the address and verify it before upgrading: the first successful identity check binds the existing entry to the display at that address. No address changes are inferred from a hostname alone.
 
 ## Measurements and updates
 
@@ -65,13 +67,13 @@ Measurements arrive over a local WebSocket. Home Assistant does not poll. Sensor
 - If history trimming reports unreadable notes, check the affected shots in the machine's web interface. [Firmware v1.10.0](https://github.com/jniebuhr/gaggimate/blob/v1.10.0/src/display/plugins/ShotHistoryPlugin.cpp#L669-L676) can return `notes: null` both when no notes file exists and when it cannot open the file. With `keep_annotated` enabled, these shots are retained and trimming reports a failure. An explicit empty object (`{}`) is different: it confirms empty notes. Do not disable annotation protection just to suppress this error.
 - If pressure is absent, check whether the device supports it and whether the entity is disabled. A reading of 0 bar is not a detection failure.
 - For a support report, download diagnostics from the integration menu. The report contains connection and pressure-capability flags, not addresses or raw telemetry.
-- Setup checks normalized host and port and known legacy discovery names. Other aliases, including an IP address and an unrelated DNS name for the same machine, can still create duplicate entries.
+- Setup checks normalized host and port and known legacy discovery names. Without a reported UUID, other aliases, including an IP address and an unrelated DNS name for the same machine, can still create duplicate entries.
 
 ## Registry compatibility and discovery
 
 The reference is HACS commit `6e3e45d` (`HEAD^` of the original prototype). Its `config_flow.py` used the entered host or the Zeroconf hostname for the entry unique ID, but `entity.py` and all eight platforms used the literal connection host. The manifest advertised `_gaggimate._tcp.local.`; that historical declaration is not proof that every firmware broadcasts it.
 
-Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Core prototype and new entries use their entry ID. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted.
+Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Existing Core prototype entries keep their entry ID as registry prefix. Learning a UUID updates only the config entry unique ID. New entries use the UUID for device and entity IDs when available, otherwise the entry ID. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted.
 
 ## Hardware validation
 
@@ -87,4 +89,4 @@ Firmware installation, switching to nightly, cleaning cycles, deleting shots, wa
 
 ## Remaining upstream work
 
-Publish the Apache-2.0 client from a public tagged CI release. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Verified identity is still required for address changes and alias detection. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.
+Publish the Apache-2.0 client from a public tagged CI release. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Test UUID persistence and rediscovery on hardware running the new firmware. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.

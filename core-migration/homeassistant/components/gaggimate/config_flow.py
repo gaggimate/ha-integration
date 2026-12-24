@@ -5,15 +5,15 @@ from ipaddress import ip_address
 import logging
 from typing import Any, override
 
-from gaggimate_client import GaggiMateError
+from gaggimate_client import GaggiMateError, normalize_device_id
 import probatio
 
 from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from .client import async_first_sample, create_client
-from .const import DEFAULT_PORT, DOMAIN
+from .client import async_probe, create_client
+from .const import CONF_REGISTRY_ID, DEFAULT_PORT, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 _SCHEMA = probatio.Schema(
@@ -37,13 +37,14 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up GaggiMate by its local network address."""
 
     VERSION = 2
+    _advertised_id: str | None = None
     _host: str
     _port: int
 
     def _configured(self, host: str, port: int) -> bool:
         """Reject known endpoints, including HACS Zeroconf hostname aliases."""
         for entry in self._async_current_entries():
-            if self.source == SOURCE_ZEROCONF:
+            if self.source == SOURCE_ZEROCONF and not self._advertised_id:
                 return True
             if entry.data.get(CONF_PORT, DEFAULT_PORT) != port:
                 continue
@@ -53,6 +54,7 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             ) or (
                 entry.source == SOURCE_ZEROCONF
                 and entry.unique_id
+                and not normalize_device_id(entry.unique_id)
                 and host == _normalize_host(entry.unique_id)
             ):
                 return True
@@ -62,10 +64,21 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
     ) -> ConfigFlowResult:
-        """Offer only the first machine; DNS names and TXT records are not IDs."""
-        await self._async_handle_discovery_without_unique_id()
+        """Use TXT as a hint only; verify a changed endpoint on its own socket."""
+        self._advertised_id = normalize_device_id(discovery_info.properties.get("id"))
+        if not self._advertised_id:
+            await self._async_handle_discovery_without_unique_id()
         self._host = discovery_info.host
         self._port = discovery_info.port or DEFAULT_PORT
+        if self._advertised_id:
+            existing = await self.async_set_unique_id(self._advertised_id)
+            if self._configured(self._host, self._port):
+                return self.async_abort(reason="already_configured")
+            if existing is not None:
+                if CONF_HOST not in existing.data:
+                    return self.async_abort(reason="already_configured")
+                await self._async_validate(self._host, self._port, rediscovery=True)
+                return self.async_abort(reason="already_configured")
         self.context["title_placeholders"] = {"name": self._host}
         return await self.async_step_discovery_confirm()
 
@@ -103,7 +116,9 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def _async_validate(self, host: str, port: int) -> ConfigFlowResult | str:
+    async def _async_validate(
+        self, host: str, port: int, *, rediscovery: bool = False
+    ) -> ConfigFlowResult | str:
         """Require live telemetry and check again for races during the probe."""
         if self._configured(host, port):
             return self.async_abort(reason="already_configured")
@@ -113,7 +128,7 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             return "invalid_host"
         try:
             async with client, aclosing(client.snapshots()) as stream:
-                await async_first_sample(stream)
+                _, device_id = await async_probe(client, stream)
         except GaggiMateError:
             return "cannot_connect"
         except Exception:
@@ -121,6 +136,15 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             return "unknown"
         if self._configured(host, port):
             return self.async_abort(reason="already_configured")
-        return self.async_create_entry(
-            title=host, data={CONF_HOST: host, CONF_PORT: port}
-        )
+        if self._advertised_id and device_id != self._advertised_id:
+            return "cannot_connect"
+        data: dict[str, Any] = {CONF_HOST: host, CONF_PORT: port}
+        if device_id:
+            await self.async_set_unique_id(device_id)
+            self._abort_if_unique_id_configured(
+                updates=data if self.source == SOURCE_ZEROCONF else None
+            )
+            data[CONF_REGISTRY_ID] = device_id
+        if rediscovery:
+            return self.async_abort(reason="already_configured")
+        return self.async_create_entry(title=host, data=data)

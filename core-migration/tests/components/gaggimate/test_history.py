@@ -29,13 +29,13 @@ def register_services(hass: HomeAssistant) -> None:
     async_setup_services(hass)
 
 
-def _add_machine(hass: HomeAssistant, title: str) -> Mock:
+def _add_machine(hass: HomeAssistant, title: str, *, ready: bool = True) -> Mock:
     """Add a loaded entry exposing the service's coordinator contract."""
     client = create_autospec(GaggiMateClient, instance=True, spec_set=True)
     client.connected = True
     client.connection_generation = 1
     entry = MockConfigEntry(domain=DOMAIN, title=title, state=ConfigEntryState.LOADED)
-    entry.runtime_data = SimpleNamespace(client=client)
+    entry.runtime_data = SimpleNamespace(client=client, last_update_success=ready)
     entry.add_to_hass(hass)
     return client
 
@@ -121,10 +121,12 @@ async def test_trim_rechecks_notes(hass: HomeAssistant) -> None:
     client.delete_history_item.assert_awaited_once_with(2)
 
 
-@pytest.mark.parametrize("stage", ["offline", "index", "scan", "recheck", "delete"])
+@pytest.mark.parametrize(
+    "stage", ["probing", "offline", "index", "scan", "recheck", "delete"]
+)
 async def test_trim_requires_same_connection(hass: HomeAssistant, stage: str) -> None:
     """Stop using old IDs even if the same client is already connected again."""
-    client = _add_machine(hass, "Kitchen")
+    client = _add_machine(hass, "Kitchen", ready=stage != "probing")
     client.connected = stage != "offline"
 
     async def fetch() -> list[ShotRecord]:

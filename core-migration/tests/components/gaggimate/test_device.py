@@ -11,7 +11,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .conftest import FakeClient
+from .conftest import DEVICE_ID, FakeClient
 
 
 async def test_device_metadata_arrives_after_setup(
@@ -65,8 +65,14 @@ async def test_device_metadata_arrives_after_setup(
         (SOURCE_ZEROCONF, "192.0.2.4", "coffee.local"),
     ],
 )
+@pytest.mark.parametrize("device_id", [None, DEVICE_ID])
 async def test_hacs_registry_migration(
-    hass: HomeAssistant, mock_client: FakeClient, source: str, host: str, unique_id: str
+    hass: HomeAssistant,
+    mock_client: FakeClient,
+    source: str,
+    host: str,
+    unique_id: str,
+    device_id: str | None,
 ) -> None:
     """Keep the old device and customized entities across migration and reload."""
     entry = MockConfigEntry(
@@ -100,6 +106,7 @@ async def test_hacs_registry_migration(
         device_id=device.id,
         disabled_by=er.RegistryEntryDisabler.USER,
     )
+    mock_client.device_id = device_id
     for setup in (hass.config_entries.async_setup, hass.config_entries.async_reload):
         mock_client.publish(
             93, True, {"hardware": "Pro", "displayUpdateAvailable": False}
@@ -111,7 +118,7 @@ async def test_hacs_registry_migration(
         create.assert_called_with(hass, host.strip("[]"), 80)
         await hass.async_block_till_done()
         assert entry.version == 2
-        assert entry.unique_id == unique_id
+        assert entry.unique_id == (device_id or unique_id)
         assert entry.title == "Kitchen"
         assert entry.options == {"keep": True}
         assert entry.data[CONF_HOST] == host.strip("[]")
@@ -234,3 +241,44 @@ async def test_hacs_host_collision(
     assert second.state is ConfigEntryState.MIGRATION_ERROR
     assert first.version == second.version == 1
     assert not mock_client.connections
+
+
+@pytest.mark.parametrize("reported", [None, "54a45661-0cd8-4cef-8cca-434fbf1f0b0a"])
+async def test_pinned_identity(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_client: FakeClient,
+    reported: str | None,
+) -> None:
+    """Upgrade a prototype in place and never fall back to endpoint identity."""
+    entry = mock_config_entry
+    entry.add_to_hass(hass)
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.unique_id == DEVICE_ID
+    assert er.async_get(hass).async_get_entity_id(
+        Platform.SENSOR, DOMAIN, f"{entry.entry_id}_temperature_c"
+    )
+    mock_client.device_id = reported
+    mock_client.publish(94, True)
+    assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.unique_id == DEVICE_ID
+    assert not mock_client.open
+
+
+async def test_duplicate_identity_on_upgrade(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    """Do not steal another entry's verified identity."""
+    MockConfigEntry(
+        domain=DOMAIN, unique_id=DEVICE_ID, data={CONF_HOST: "other.local"}
+    ).add_to_hass(hass)
+    mock_config_entry.add_to_hass(hass)
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    assert mock_config_entry.unique_id is None
+    assert not mock_client.open

@@ -10,7 +10,7 @@
     },
     "step": {
       "discovery_confirm": {
-        "description": "Set up GaggiMate at {host} on port {port}? Verify the address before continuing. Home Assistant cannot verify the machine’s identity."
+        "description": "Set up GaggiMate at {host} on port {port}? Verify the address before continuing."
       },
       "user": {
         "data": {

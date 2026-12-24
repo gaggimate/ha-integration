@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import Literal
+from uuid import UUID
 
 from ._machine_details import (
     MachineDetails,
@@ -93,6 +94,17 @@ class DeviceSnapshot:
         return value if isinstance(value, bool) else None
 
 
+def normalize_device_id(value: object) -> str | None:
+    """Accept only canonical, hyphenated display installation UUIDs (v4)."""
+    if not isinstance(value, str) or len(value) != 36:
+        return None
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        return None
+    return str(parsed) if parsed.version == 4 and str(parsed) == value.lower() else None
+
+
 @dataclass(frozen=True, slots=True)
 class FirmwareStatus:
     """Last reported firmware settings and update progress."""
@@ -102,6 +114,11 @@ class FirmwareStatus:
     progress: int | None
     updating: bool
     flashed: bool = False
+
+    @property
+    def device_id(self) -> str | None:
+        """Return the display installation ID, if reported by the firmware."""
+        return normalize_device_id(self.settings.get("deviceId"))
 
     @property
     def hardware_model(self) -> str | None:

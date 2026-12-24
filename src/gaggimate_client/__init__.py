@@ -17,6 +17,7 @@ from .models import (
     ProfileSummary,
     ScaleInfo,
     ShotRecord,
+    normalize_device_id,
 )
 
 __all__ = [
@@ -35,4 +36,5 @@ __all__ = [
     "ProfileSummary",
     "ScaleInfo",
     "ShotRecord",
+    "normalize_device_id",
 ]

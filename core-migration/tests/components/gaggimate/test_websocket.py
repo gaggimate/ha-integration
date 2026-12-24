@@ -16,6 +16,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .conftest import DEVICE_ID
+
 _TEMPERATURE = "sensor.gaggimate_temperature"
 _PRESSURE = "sensor.gaggimate_pressure"
 
@@ -100,6 +102,7 @@ async def test_real_client_lifecycle(
                 await ws.send_json(
                     {
                         "tp": "res:ota-settings",
+                        "deviceId": DEVICE_ID,
                         "hardware": "GaggiMate Pro Rev 1.0",
                         "displayVersion": "v1.10.0",
                         "controllerVersion": "v1.9.9",
@@ -126,10 +129,12 @@ async def test_real_client_lifecycle(
         assert result.get("type") is FlowResultType.CREATE_ENTRY
         entry = result.get("result")
         assert entry is not None
+        assert entry.unique_id == DEVICE_ID
+        probe = await ready.get()
         ws = await ready.get()
         await hass.async_block_till_done()
         await _async_wait_for_state(hass, _TEMPERATURE, 93.0)
-        assert await closed.get() is not ws  # The setup probe uses its own socket.
+        assert await closed.get() is probe  # The setup probe uses its own socket.
 
         entities = er.async_get(hass)
         pressure = entities.async_get(_PRESSURE)
@@ -138,8 +143,9 @@ async def test_real_client_lifecycle(
         assert hass.states.get(_PRESSURE) is None
 
         registry = dr.async_get(hass)
-        identifier = (DOMAIN, entry.entry_id)
+        identifier = (DOMAIN, DEVICE_ID)
         diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+        assert DEVICE_ID not in str(diagnostics)
         assert diagnostics["controller_firmware_version"] == "v1.9.9"
         device = registry.async_get_device_by_identifier(identifier, entry.entry_id)
         assert device is not None
@@ -148,7 +154,7 @@ async def test_real_client_lifecycle(
 
         def entity_id(platform: str, key: str) -> str:
             entity = entities.async_get_entity_id(
-                platform, DOMAIN, f"{entry.entry_id}_{key}"
+                platform, DOMAIN, f"{DEVICE_ID}_{key}"
             )
             assert entity is not None
             return entity
