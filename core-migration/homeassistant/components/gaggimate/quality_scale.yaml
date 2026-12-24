@@ -1,0 +1,95 @@
+rules:
+  # User documentation is staged in docs/gaggimate.markdown, not yet published.
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Measurements are pushed by the device.
+  brands:
+    status: todo
+    comment: Core icons and logos are not yet available in the brands repository.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: todo
+    comment: The client declares Apache-2.0 licensing but still needs a public, reproducible PyPI release.
+  docs-actions: todo
+  docs-conditions:
+    status: exempt
+    comment: The integration does not provide conditions.
+  docs-high-level-description: todo
+  docs-installation-instructions: todo
+  docs-removal-instructions: todo
+  docs-triggers:
+    status: exempt
+    comment: The integration does not provide triggers.
+  entity-event-setup: done
+  entity-unique-id:
+    status: done
+    comment: New entries use the installation UUID and entity key. Existing registry IDs survive upgrades.
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: done
+    comment: Every new entry requires a verified display UUID. Legacy entries adopt it on upgrade.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration does not have options.
+  docs-installation-parameters: todo
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The local API does not require credentials.
+  test-coverage: done
+
+  # Gold
+  devices:
+    status: done
+    comment: Entities share a device with firmware metadata and a local configuration URL.
+  diagnostics: done
+  discovery-update-info:
+    status: done
+    comment: Update endpoints only after matching the advertised UUID to the live display.
+  discovery:
+    status: done
+    comment: Confirm new machines and check telemetry and advertised UUIDs. Discovery without TXT still requires a WebSocket UUID.
+  docs-data-update: todo
+  docs-examples: todo
+  docs-known-limitations: todo
+  docs-supported-devices: todo
+  docs-supported-functions: todo
+  docs-troubleshooting: todo
+  docs-use-cases: todo
+  dynamic-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: done
+    comment: Verify the original UUID before changing host or port.
+  repair-issues:
+    status: done
+    comment: Report identity and registry conflicts and clear them on recovery.
+  stale-devices:
+    status: exempt
+    comment: One fixed machine belongs to each config entry.
+
+  # Platinum
+  async-dependency: done
+  inject-websession: done
+  strict-typing: done

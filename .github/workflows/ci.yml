@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+      - name: Verify runtime, dev and build requirements against the locked environment
+        run: >-
+          python -m pip install --dry-run --no-index --no-build-isolation
+          --only-binary=:all: --check-build-dependencies '.[dev]'
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: pyright
+      - run: python -m mypy
+      - name: Test source and enforce branch-aware coverage
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m coverage run -m unittest discover -s tests
+          python -m coverage report
+      - name: Build wheel from sdist and validate metadata
+        run: |
+          python -m build --no-isolation
+          python -m twine check --strict dist/*
+          python .github/check_dist.py > wheel-requirement.txt
+      - name: Test installed wheel without source path
+        run: |
+          python -m pip install --no-index --no-deps --only-binary=:all: --require-hashes -r wheel-requirement.txt
+          python -m pip check
+          python -I -c 'from gaggimate_client import GaggiMateClient'
+          python -m unittest discover -s tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

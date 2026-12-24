@@ -1,0 +1,525 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "identity_required": "Before changing the address, update the display firmware and reconnect at the original address so Home Assistant can verify the machine."
+    },
+    "error": {
+      "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "identity_required": "No installation ID received. Check the connection and use display firmware that supports device identity.",
+      "identity_unavailable": "The display could not provide a valid installation ID. Check its firmware and try again.",
+      "invalid_host": "Enter an IP address or a hostname without a URL scheme or path.",
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "wrong_device": "The installation ID does not match. Check the address of the original machine."
+    },
+    "step": {
+      "discovery_confirm": {
+        "description": "Set up GaggiMate at {host} on port {port}? Verify the address before continuing."
+      },
+      "user": {
+        "data": {
+          "host": "[%key:common::config_flow::data::host%]",
+          "port": "[%key:common::config_flow::data::port%]"
+        },
+        "data_description": {
+          "host": "The IP address or hostname of your GaggiMate.",
+          "port": "The port of the GaggiMate web interface. The default is 80."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "brew_confirm_pending": {
+        "name": "Brew Confirmation Pending",
+        "state_attributes": {
+          "warnings": {
+            "name": "Warnings"
+          }
+        }
+      },
+      "controller_error": {
+        "name": "Controller Error"
+      },
+      "controller_update_available": {
+        "name": "Controller update available"
+      },
+      "display_update_available": {
+        "name": "Display update available"
+      },
+      "steam_boiler_low": {
+        "name": "Steam Boiler Low"
+      },
+      "tank_level_low": {
+        "name": "Tank Level Low"
+      },
+      "update_available": {
+        "name": "Update Available"
+      }
+    },
+    "button": {
+      "backflush_complete": {
+        "name": "Mark Backflush Done"
+      },
+      "backflush_start": {
+        "name": "Start Backflush"
+      },
+      "brew_confirm": {
+        "name": "Confirm Brew"
+      },
+      "brew_confirm_cancel": {
+        "name": "Cancel Brew Confirmation"
+      },
+      "brew_start": {
+        "name": "Start Brew"
+      },
+      "brew_stop": {
+        "name": "Stop Brew"
+      },
+      "check_for_updates": {
+        "name": "Check for Updates"
+      },
+      "descaling_complete": {
+        "name": "Mark Descaling Done"
+      },
+      "descaling_start": {
+        "name": "Start Descaling"
+      },
+      "flush": {
+        "name": "Flush"
+      },
+      "flush_stop": {
+        "name": "Flush Stop"
+      },
+      "process_clear": {
+        "name": "Clear Process"
+      },
+      "tare_scale": {
+        "name": "Tare wired scale"
+      }
+    },
+    "event": {
+      "machine_events": {
+        "name": "Machine Events",
+        "state_attributes": {
+          "address": {
+            "name": "Address"
+          },
+          "event_type": {
+            "name": "Event Type",
+            "state": {
+              "autotune_failed": "Autotune failed",
+              "autotune_result": "Autotune result",
+              "scale_disconnected": "Scale disconnected"
+            }
+          },
+          "name": {
+            "name": "Name"
+          },
+          "pid": {
+            "name": "PID"
+          }
+        }
+      },
+      "shot_events": {
+        "name": "Shot Events",
+        "state_attributes": {
+          "avg_flow_ml_s": {
+            "name": "Average Flow (mL/s)"
+          },
+          "event_type": {
+            "name": "Event Type",
+            "state": {
+              "shot_finished": "Shot finished",
+              "shot_saved": "Shot saved"
+            }
+          },
+          "max_pressure_bar": {
+            "name": "Max Pressure (bar)"
+          },
+          "shot_id": {
+            "name": "Shot ID"
+          }
+        }
+      }
+    },
+    "number": {
+      "grind_target_duration": {
+        "name": "Grind Target Duration"
+      },
+      "grind_target_weight": {
+        "name": "Grind Target Weight"
+      },
+      "target_temperature_setpoint": {
+        "name": "Target Temperature Setpoint"
+      }
+    },
+    "select": {
+      "mode_select": {
+        "name": "Mode",
+        "state": {
+          "brew": "Brew",
+          "grind": "Grind",
+          "hot_water": "Hot water",
+          "standby": "Standby",
+          "steam": "Steam"
+        }
+      },
+      "profile_select": {
+        "name": "Profile"
+      },
+      "update_channel": {
+        "name": "Update Channel",
+        "state": {
+          "latest": "Stable",
+          "nightly": "Nightly"
+        }
+      }
+    },
+    "sensor": {
+      "controller_software_update": {
+        "name": "Controller update available"
+      },
+      "display_software_update": {
+        "name": "Display update available"
+      },
+      "current_weight": {
+        "name": "Current Weight",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "bluetooth": "Bluetooth",
+              "estimation": "Estimation",
+              "hardware": "Hardware",
+              "inactive": "Inactive"
+            }
+          }
+        }
+      },
+      "hardware_model": {
+        "name": "Hardware Model"
+      },
+      "heater_power": {
+        "name": "Heater Power"
+      },
+      "latest_software_version": {
+        "name": "Latest Software Version"
+      },
+      "link_latency": {
+        "name": "Controller Link Latency"
+      },
+      "link_retransmits": {
+        "name": "Controller Link Retransmits"
+      },
+      "link_rssi": {
+        "name": "Controller Link RSSI"
+      },
+      "link_type": {
+        "name": "Controller Link",
+        "state": {
+          "ble": "BLE",
+          "none": "None",
+          "uart": "UART"
+        }
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "brew": "Brew",
+          "grind": "Grind",
+          "hot_water": "Hot water",
+          "standby": "Standby",
+          "steam": "Steam"
+        },
+        "state_attributes": {
+          "mode_id": {
+            "name": "Mode ID"
+          }
+        }
+      },
+      "pressure": {
+        "name": "Pressure"
+      },
+      "process_phase": {
+        "name": "Process Phase"
+      },
+      "puck_flow": {
+        "name": "Puck Flow"
+      },
+      "puck_resistance": {
+        "name": "Puck Resistance"
+      },
+      "pump_flow": {
+        "name": "Pump Flow"
+      },
+      "pump_power": {
+        "name": "Pump Power"
+      },
+      "scale_battery": {
+        "name": "Scale Battery"
+      },
+      "scale_connection": {
+        "name": "Scale Connection",
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected"
+        }
+      },
+      "scale_source": {
+        "name": "Active Scale Source",
+        "state": {
+          "bluetooth": "Bluetooth",
+          "estimation": "Estimation",
+          "hardware": "Hardware",
+          "inactive": "Inactive"
+        }
+      },
+      "selected_profile": {
+        "name": "Selected Profile"
+      },
+      "shot_volume_progress": {
+        "name": "Shot Volume Progress"
+      },
+      "software_controller_version": {
+        "name": "Controller Firmware Version"
+      },
+      "software_display_version": {
+        "name": "Display Firmware Version"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "brewing": "Brewing",
+          "grinding": "Grinding",
+          "idle": "Idle",
+          "pouring_water": "Pouring water",
+          "steaming": "Steaming"
+        },
+        "state_attributes": {
+          "elapsed_seconds": {
+            "name": "Elapsed Seconds"
+          }
+        }
+      },
+      "steam_temperature": {
+        "name": "Steam Temperature"
+      },
+      "system_state": {
+        "name": "System State",
+        "state": {
+          "autotuning": "Autotuning",
+          "error": "Error",
+          "mismatch": "Mismatch",
+          "ready": "Ready",
+          "starting": "Starting",
+          "updating": "Updating",
+          "waiting": "Waiting"
+        },
+        "state_attributes": {
+          "error_code": {
+            "name": "Error Code"
+          },
+          "message": {
+            "name": "Message"
+          }
+        }
+      },
+      "tank_level": {
+        "name": "Tank Level"
+      },
+      "target_flow": {
+        "name": "Target Flow"
+      },
+      "target_pressure": {
+        "name": "Target Pressure"
+      },
+      "target_shot_volume": {
+        "name": "Target Shot Volume"
+      },
+      "target_steam_temperature": {
+        "name": "Target Steam Temperature"
+      },
+      "target_temperature": {
+        "name": "Target Temperature"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "tof_distance": {
+        "name": "ToF Distance"
+      },
+      "warning_backflush": {
+        "name": "Backflush Due",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_descaling": {
+        "name": "Descaling Due",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_flush": {
+        "name": "Flush Recommended",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_scale_battery": {
+        "name": "Scale Battery Low",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_scale_connected": {
+        "name": "Scale Not Connected",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_switch": {
+        "name": "Steam Switch Left On",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_temperature": {
+        "name": "Temperature Not Stable",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "warning_water": {
+        "name": "Water Tank Low",
+        "state_attributes": {
+          "severity": {
+            "name": "Severity"
+          },
+          "severity_level": {
+            "name": "Severity Level"
+          }
+        }
+      },
+      "water_pumped": {
+        "name": "Water Pumped"
+      }
+    },
+    "switch": {
+      "grind": {
+        "name": "Grind"
+      },
+      "grind_by_weight": {
+        "name": "Grind By Weight"
+      },
+      "power": {
+        "name": "Machine Active"
+      },
+      "steam_heater": {
+        "name": "Steam Heater"
+      }
+    },
+    "update": {
+      "controller_firmware_update": {
+        "name": "Controller Firmware Update"
+      },
+      "display_firmware_update": {
+        "name": "Display Firmware Update"
+      },
+      "firmware_update": {
+        "name": "Display and Controller Firmware Update"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not receive telemetry from GaggiMate."
+    },
+    "command_failed": {
+      "message": "GaggiMate could not complete the command."
+    },
+    "migration_failed": {
+      "message": "The saved GaggiMate connection or registry identifiers are inconsistent. Check the original entry and restore the pre-migration backup if necessary."
+    },
+    "no_devices": {
+      "message": "No GaggiMate machines are loaded."
+    },
+    "trim_problems": {
+      "message": "Shot history could not be fully trimmed on: {machines}. Check the logs for details."
+    }
+  },
+  "issues": {
+    "device_identity_changed": {
+      "description": "The address now points to another installation. Use Reconfigure to reconnect to the original display. Add a replacement as a new device.",
+      "title": "GaggiMate identity changed for {name}"
+    },
+    "device_identity_duplicate": {
+      "description": "Another entry already uses this installation ID. Check both addresses and your automations before removing a duplicate entry.",
+      "title": "Duplicate GaggiMate installation for {name}"
+    },
+    "device_identity_missing": {
+      "description": "The display no longer reports the saved installation ID. Check the address and restore firmware that supports device identity.",
+      "title": "GaggiMate identity missing for {name}"
+    },
+    "device_identity_unavailable": {
+      "description": "The display could not provide a valid installation ID. Check its firmware and restart the display when safe.",
+      "title": "GaggiMate identity unavailable for {name}"
+    },
+    "migration_failed": {
+      "description": "Check the saved address and look for duplicate entries. Do not edit the registry manually. Restore the pre-migration backup if necessary.",
+      "title": "GaggiMate migration failed for {name}"
+    }
+  },
+  "services": {
+    "trim_shot_history": {
+      "description": "Permanently delete older shots from every loaded GaggiMate machine, keeping the newest shots on each machine.",
+      "fields": {
+        "keep_annotated": {
+          "description": "Keep shots with annotations and shots whose notes cannot be read.",
+          "name": "Keep annotated shots"
+        },
+        "max_shots": {
+          "description": "Keep this many of the newest shots per machine. Protected shots do not count toward this limit.",
+          "name": "Maximum shots to keep"
+        }
+      },
+      "name": "Trim shot history"
+    }
+  }
+}
