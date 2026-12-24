@@ -38,11 +38,11 @@ To remove it, open its entry in **Settings → Devices & services**, open the en
 
 ## Discovery and address changes
 
-With [firmware PR #1126](https://github.com/jniebuhr/gaggimate/pull/1126), the display reports a persistent installation UUID in `res:ota-settings`. Manual setup and Zeroconf check this ID and live temperature on the same WebSocket. A new machine needs confirmation. For a known UUID, Home Assistant can update the host and port automatically only after the advertised `_gaggimate._tcp.local.` TXT `id` matches the live response. Manual aliases do not change the saved endpoint.
+With [firmware PR #1126](https://github.com/jniebuhr/gaggimate/pull/1126), Home Assistant sends `req:identity` and reads the persistent display UUID from `res:identity` with the matching `rid`. OTA settings are requested separately. Manual setup and Zeroconf check this ID and live temperature on the same WebSocket. A new machine needs confirmation. For a known UUID, Home Assistant can update the host and port automatically only after the advertised `_gaggimate._tcp.local.` TXT `id` matches the live response. Manual aliases do not change the saved endpoint.
 
 Home Assistant checks the saved UUID on every connection. If it disappears (for example after a firmware downgrade) or changes after clearing the display's NVS identity, the entry stays unavailable. Check the address and restore the expected firmware or identity before resuming automations. A replacement installation is a different device. UUIDs are not authentication: use a trusted network.
 
-Older firmware without an ID still works. Discovery without a valid TXT ID only suggests the first machine; add others manually. Reserve the address and verify it before upgrading: the first successful identity check binds the existing entry to the display at that address. No address changes are inferred from a hostname alone.
+Older firmware that ignores `req:identity` still works for entries without a saved UUID. An explicit `device_identity_unavailable` error or invalid response blocks setup and triggers a retry for an existing entry. Discovery without a valid TXT ID only suggests the first machine; add others manually. Reserve the address and verify it before upgrading: the first successful identity check binds the existing entry to the display at that address. No address changes are inferred from a hostname alone.
 
 ## Measurements and updates
 

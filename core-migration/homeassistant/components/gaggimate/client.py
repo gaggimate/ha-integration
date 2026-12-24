@@ -3,12 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from gaggimate_client import (
-    DeviceSnapshot,
-    GaggiMateClient,
-    GaggiMateConnectionError,
-    GaggiMateTimeoutError,
-)
+from gaggimate_client import DeviceSnapshot, GaggiMateClient, GaggiMateTimeoutError
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -31,13 +26,7 @@ async def async_probe(
         async with asyncio.timeout(FIRST_SAMPLE_TIMEOUT):
             async for snapshot in snapshots:
                 if snapshot.measurements.temperature_c is not None:
-                    # A late settings response can arrive while waiting for telemetry.
-                    reported = snapshot.firmware.device_id
-                    if reported and device_id and reported != device_id:
-                        raise GaggiMateConnectionError(
-                            "Inconsistent GaggiMate installation ID"
-                        )
-                    return snapshot, reported or device_id
+                    return snapshot, device_id
     except TimeoutError as err:
         raise GaggiMateTimeoutError(
             "Timed out waiting for a temperature reading"

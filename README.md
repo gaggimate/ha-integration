@@ -73,10 +73,10 @@ session limits are preserved.
   acknowledge it. This command does not tare Bluetooth scales; automatic Bluetooth tare at
   brew start is a separate firmware behavior. No manual Bluetooth tare API was found in the
   tested firmware (`v1.10.0`).
-- `fetch_device_id()` requests OTA settings over the open WebSocket and returns the display
-  installation UUID (v4) in lowercase. Legacy replies without `deviceId` or no reply within
-  three seconds return `None`; malformed IDs raise `GaggiMateDeviceError`. The latest reported
-  value is also available as `snapshot.firmware.device_id`. An ID is not authentication.
+- `fetch_device_id()` sends `req:identity` on the open WebSocket and accepts only a
+  `res:identity` with the matching request ID. It returns a lowercase installation UUIDv4.
+  Silence for three seconds returns `None` for legacy firmware. Invalid replies and explicit
+  `device_identity_unavailable` errors raise `GaggiMateDeviceError`. An ID is not authentication.
 - `fetch_scale_info()` reads optional Bluetooth diagnostics without exposing scale identifiers.
   Snapshots expose `sd_card_present`, `headless`, and the latest `hardware_scale` readings.
   High-frequency load-cell frames update that latest reading without filling the event queue.

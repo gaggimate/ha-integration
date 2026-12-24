@@ -116,11 +116,6 @@ class FirmwareStatus:
     flashed: bool = False
 
     @property
-    def device_id(self) -> str | None:
-        """Return the display installation ID, if reported by the firmware."""
-        return normalize_device_id(self.settings.get("deviceId"))
-
-    @property
     def hardware_model(self) -> str | None:
         """Return the model reported by the GaggiMate firmware."""
         return self._text_setting("hardware")

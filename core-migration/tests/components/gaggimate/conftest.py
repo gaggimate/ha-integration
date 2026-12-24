@@ -38,9 +38,12 @@ class FakeClient:
         return self.connections
 
     async def fetch_device_id(self) -> str | None:
-        """Record a read-only firmware metadata request."""
-        self.metadata_requests += 1
+        """Report the installation ID for this connection."""
         return self.device_id
+
+    async def fetch_update_settings(self) -> None:
+        """Record firmware metadata requests independently of identity."""
+        self.metadata_requests += 1
 
     async def list_profiles(self) -> dict[str, str]:
         """Return the fake profile list."""

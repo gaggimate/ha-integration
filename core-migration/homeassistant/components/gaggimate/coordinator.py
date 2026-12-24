@@ -147,6 +147,8 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
 
     async def _async_fetch_metadata(self) -> None:
         with suppress(GaggiMateError):
+            await self._client.fetch_update_settings()
+        with suppress(GaggiMateError):
             await self._client.list_profiles()
 
     async def _async_read_events(self) -> None:
@@ -167,8 +169,6 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
     @callback
     def _async_publish(self, snapshot: DeviceSnapshot) -> None:
         firmware = snapshot.firmware
-        if device_id := firmware.device_id:
-            self._check_identity(device_id)
         metadata = GaggiMateDeviceMetadata(
             model=firmware.hardware_model or self.device_metadata.model,
             display_version=firmware.display_version

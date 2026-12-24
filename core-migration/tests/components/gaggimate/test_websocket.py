@@ -75,6 +75,15 @@ async def test_real_client_lifecycle(
             async for message in ws:
                 assert message.type is WSMsgType.TEXT
                 payload = message.json()
+                if payload["tp"] == "req:identity":
+                    await ws.send_json(
+                        {
+                            "tp": "res:identity",
+                            "rid": payload["rid"],
+                            "deviceId": DEVICE_ID,
+                        }
+                    )
+                    continue
                 if payload["tp"] == "req:profiles:list":
                     await ws.send_json(
                         {
@@ -102,7 +111,6 @@ async def test_real_client_lifecycle(
                 await ws.send_json(
                     {
                         "tp": "res:ota-settings",
-                        "deviceId": DEVICE_ID,
                         "hardware": "GaggiMate Pro Rev 1.0",
                         "displayVersion": "v1.10.0",
                         "controllerVersion": "v1.9.9",
@@ -130,11 +138,10 @@ async def test_real_client_lifecycle(
         entry = result.get("result")
         assert entry is not None
         assert entry.unique_id == DEVICE_ID
-        probe = await ready.get()
         ws = await ready.get()
         await hass.async_block_till_done()
         await _async_wait_for_state(hass, _TEMPERATURE, 93.0)
-        assert await closed.get() is probe  # The setup probe uses its own socket.
+        assert await closed.get() is not ws  # The setup probe uses its own socket.
 
         entities = er.async_get(hass)
         pressure = entities.async_get(_PRESSURE)

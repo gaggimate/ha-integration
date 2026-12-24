@@ -176,3 +176,66 @@ class ClientTests(DeviceTestCase):
         async with asyncio.timeout(2), client:
             with self.assertRaises(GaggiMateConnectionError):
                 await client.list_profiles()
+
+    async def test_device_identity(self) -> None:
+        """Use only the matching identity reply, independent of OTA broadcasts."""
+        device_id = "2e5b7c58-65eb-4380-b639-dcd2dfd80f71"
+        other = "54a45661-0cd8-4cef-8cca-434fbf1f0b0a"
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            request = await ws.receive_json()
+            self.assertEqual(request["tp"], "req:identity")
+            rid = request["rid"]
+            self.assertIsInstance(rid, str)
+            await ws.send_json({"tp": "res:ota-settings", "rid": rid, "deviceId": other})
+            await ws.send_json({"tp": "res:identity", "rid": "other", "deviceId": other})
+            await ws.send_json({"tp": "res:identity", "rid": rid, "deviceId": device_id.upper()})
+            async for _ in ws:
+                pass
+
+        client = await self.command_device(stream)
+        async with client:
+            self.assertEqual(await client.fetch_device_id(), device_id)
+
+    async def test_invalid_identity_is_not_legacy(self) -> None:
+        """Reject explicit failures and malformed or missing UUIDs."""
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            async for message in ws:
+                await ws.send_json({"tp": "res:identity", "rid": message.json()["rid"], **reply})
+
+        client = await self.command_device(stream)
+        replies: list[dict[str, object]] = [
+            {"error": "device_identity_unavailable"},
+            {},
+            {"deviceId": False},
+            {"deviceId": "x" * 36},
+            {"deviceId": "2e5b7c58-65eb-1380-b639-dcd2dfd80f71"},
+        ]
+        async with client:
+            for reply in replies:
+                with self.subTest(reply=reply), self.assertRaises(GaggiMateDeviceError):
+                    await client.fetch_device_id()
+
+    async def test_legacy_identity_timeout(self) -> None:
+        """Allow silence, but not a late reply for an earlier request or a disconnect."""
+
+        async def stream(ws: web.WebSocketResponse) -> None:
+            first = await ws.receive_json()
+            second = await ws.receive_json()
+            self.assertNotEqual(first["rid"], second["rid"])
+            await ws.send_json(
+                {
+                    "tp": "res:identity",
+                    "rid": first["rid"],
+                    "deviceId": "2e5b7c58-65eb-4380-b639-dcd2dfd80f71",
+                }
+            )
+            await ws.close()
+
+        client = await self.command_device(stream)
+        async with client:
+            self.assertIsNone(await client.fetch_device_id())
+            self.assertFalse(client.connection.pending)
+            with self.assertRaises(GaggiMateConnectionError):
+                await client.fetch_device_id()
