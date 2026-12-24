@@ -4,7 +4,9 @@ from collections.abc import Awaitable, Iterable
 from typing import override
 
 from gaggimate_client import GaggiMateError
+from yarl import URL
 
+from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -24,7 +26,11 @@ class GaggiMateEntity(BaseCoordinatorEntity[GaggiMateCoordinator]):
         """Initialize an entity in the original registry namespace."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.registry_id}_{key}"
+        data = coordinator.config_entry.data
         self._attr_device_info = DeviceInfo(
+            configuration_url=URL.build(
+                scheme="http", host=data[CONF_HOST], port=data[CONF_PORT]
+            ),
             identifiers={(DOMAIN, coordinator.registry_id)},
             name="GaggiMate",
             manufacturer="GaggiMate",

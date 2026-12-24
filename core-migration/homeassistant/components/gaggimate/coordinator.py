@@ -10,6 +10,7 @@ from gaggimate_client import (
     DeviceSnapshot,
     GaggiMateClient,
     GaggiMateConnectionError,
+    GaggiMateDeviceError,
     GaggiMateError,
     MachineDetails,
     MachineEvent,
@@ -24,6 +25,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .client import async_probe
 from .const import CONF_LEGACY_HOST, CONF_REGISTRY_ID, DOMAIN
+from .issues import async_set_issue
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_RECONNECT_DELAY = 30
@@ -97,8 +99,18 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
         while True:
             try:
                 async with self._client, aclosing(self._client.snapshots()) as stream:
-                    snapshot, device_id = await async_probe(self._client, stream)
+                    try:
+                        snapshot, device_id = await async_probe(self._client, stream)
+                    except GaggiMateDeviceError:
+                        async_set_issue(
+                            self.hass,
+                            self.config_entry,
+                            "identity",
+                            "device_identity_unavailable",
+                        )
+                        raise
                     self._check_identity(device_id)
+                    async_set_issue(self.hass, self.config_entry, "identity", None)
                     self._async_publish(snapshot)
                     self._verified = True
                     if not first_sample.done():
@@ -135,6 +147,12 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
         entry = self.config_entry
         expected = normalize_device_id(entry.unique_id)
         if expected and device_id != expected:
+            async_set_issue(
+                self.hass,
+                entry,
+                "identity",
+                "device_identity_changed" if device_id else "device_identity_missing",
+            )
             raise GaggiMateConnectionError(
                 "GaggiMate installation ID missing or changed"
             )
@@ -142,6 +160,7 @@ class GaggiMateCoordinator(DataUpdateCoordinator[GaggiMateData]):
             return
         entries = self.hass.config_entries
         if entries.async_entry_for_domain_unique_id(DOMAIN, device_id) is not None:
+            async_set_issue(self.hass, entry, "identity", "device_identity_duplicate")
             raise GaggiMateConnectionError("GaggiMate installation already configured")
         entries.async_update_entry(entry, unique_id=device_id)
 

@@ -7,6 +7,16 @@ flag can trigger a read-only firmware-settings refresh.
 This branch is **not a HACS installation or update**. It contains the client and a separate
 Core migration snapshot. Do not replace the live HACS distribution with this branch.
 
+## Installation
+
+`gaggimate-client` is a development build. From the client checkout, run
+`python3.14 -m pip install .` in a virtual environment. Import `gaggimate_client`;
+the wheel includes inline type annotations and the PEP 561 `py.typed` marker.
+
+Python 3.14 or newer is required. The only direct runtime dependencies are
+`aiohttp>=3.14.5,<4` for HTTP and WebSocket traffic and `yarl>=1.25.1,<2` for URLs.
+Home Assistant and the `dev` extra are not required to use the client.
+
 ## Usage
 
 ```python
@@ -87,7 +97,6 @@ must be verified across supported firmware before switching a live installation 
 
 ## Development
 
-This package requires Python 3.14 or newer.
 
 ```sh
 python3.14 -m venv .venv
@@ -105,7 +114,7 @@ python3.14 -m venv .venv
 Tests use synthetic WebSocket messages and a loopback fake device. No real device is
 needed. CI enforces 95% combined statement and branch coverage, then tests the built wheel
 without `PYTHONPATH`. Start with a clean `dist/` directory. The hash-locked `requirements.txt`
-is for Linux CI; the client only requires aiohttp and yarl at runtime.
+is for Linux CI, not for installing the client.
 
 The suite includes Hypothesis-generated protocol data, concurrent requests, cancellation,
 12,288 telemetry frames plus 1,536 events under backpressure, and 50 disconnect cycles.
@@ -130,8 +139,8 @@ printf '%s\n' 'hatchling>=1.33.0' | uv pip compile pyproject.toml - --extra dev 
 Publication is disabled by default. A push, PR, tag alone or GitHub prerelease cannot publish.
 
 1. Confirm the package name, repository, maintainers and rights to distribute the client
-   under Apache-2.0 with the project owners. Add authors or maintainers and the final
-   repository URL. Review the release notes and remove prototype wording before release.
+   under Apache-2.0 with the project owners. Add confirmed authors or maintainers and verify that the
+   Repository and Source URLs match the publishing repository. Review the release notes and remove prototype wording before release.
 2. Set the same stable `X.Y.Z` version in `pyproject.toml` and the Core manifest. Run CI.
    Never merge this client-only layout over an active HACS distribution.
 3. Configure the GitHub `pypi` environment with required reviewers and protected release tags.

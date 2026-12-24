@@ -2,22 +2,42 @@
 
 from unittest.mock import patch
 
+from gaggimate_client import GaggiMateDeviceError
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.components.gaggimate.const import CONF_LEGACY_HOST, DOMAIN
-from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF, ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_USER,
+    SOURCE_ZEROCONF,
+    ConfigEntryDisabler,
+    ConfigEntryState,
+)
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 
 from .conftest import DEVICE_ID, FakeClient
 
 
+@pytest.mark.parametrize(
+    ("host", "port", "url"),
+    [
+        ("gaggimate.local", 80, "http://gaggimate.local"),
+        ("2001:db8::4", 8080, "http://[2001:db8::4]:8080"),
+    ],
+)
 async def test_device_metadata_arrives_after_setup(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: FakeClient
+    hass: HomeAssistant, mock_client: FakeClient, host: str, port: int, url: str
 ) -> None:
     """Update the existing device without waiting for metadata at setup."""
+    mock_config_entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_HOST: host, CONF_PORT: port}
+    )
     mock_config_entry.add_to_hass(hass)
     mock_client.publish(93, True)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -29,6 +49,9 @@ async def test_device_metadata_arrives_after_setup(
         identifier, mock_config_entry.entry_id
     )
     assert device is not None
+    assert device.name == "GaggiMate"
+    assert device.manufacturer == "GaggiMate"
+    assert device.configuration_url == url
     assert device.model is None
     assert device.sw_version is None
 
@@ -55,6 +78,7 @@ async def test_device_metadata_arrives_after_setup(
     assert updated.id == device.id
     assert updated.model == "GaggiMate Pro Rev 1.0"
     assert updated.sw_version == "v1.11.0"
+    assert updated.configuration_url == url
 
 
 @pytest.mark.parametrize(
@@ -171,6 +195,14 @@ async def test_invalid_migration_endpoint(hass: HomeAssistant, host: str) -> Non
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
     assert entry.version == 1
     assert entry.data == {CONF_HOST: host}
+    issues = ir.async_get(hass)
+    issue_id = f"migration_{entry.entry_id}"
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "migration_failed"
+    assert issue.config_entry_id == entry.entry_id
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_conflicting_registries(
@@ -209,6 +241,9 @@ async def test_hacs_without_registries(
     mock_client.updates.put_nowait(None)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, f"identity_{entry.entry_id}") is None
+    )
     assert entry.version == 2
     assert entry.data[CONF_PORT] == 8080
     assert entry.unique_id == "coffee.local"
@@ -241,6 +276,15 @@ async def test_hacs_host_collision(
     assert second.state is ConfigEntryState.MIGRATION_ERROR
     assert first.version == second.version == 1
     assert not mock_client.connections
+    issues = ir.async_get(hass)
+    issue_id = f"migration_{second.entry_id}"
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+    await hass.config_entries.async_remove(first.entry_id)
+    mock_client.updates.put_nowait(None)
+    await hass.config_entries.async_retry_migration(second.entry_id)
+    retried = hass.config_entries.async_get_known_entry(second.entry_id)
+    assert retried.state is ConfigEntryState.SETUP_RETRY
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
 @pytest.mark.parametrize("reported", [None, "54a45661-0cd8-4cef-8cca-434fbf1f0b0a"])
@@ -267,6 +311,20 @@ async def test_pinned_identity(
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert entry.unique_id == DEVICE_ID
     assert not mock_client.open
+    issues = ir.async_get(hass)
+    issue_id = f"identity_{entry.entry_id}"
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == (
+        "device_identity_changed" if reported else "device_identity_missing"
+    )
+    assert issue.translation_placeholders == {"name": entry.title}
+    assert issue.severity is ir.IssueSeverity.ERROR
+    assert not issue.is_fixable
+    mock_client.device_id = DEVICE_ID
+    mock_client.publish(93, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_duplicate_identity_on_upgrade(
@@ -274,7 +332,10 @@ async def test_duplicate_identity_on_upgrade(
 ) -> None:
     """Do not steal another entry's verified identity."""
     MockConfigEntry(
-        domain=DOMAIN, unique_id=DEVICE_ID, data={CONF_HOST: "other.local"}
+        domain=DOMAIN,
+        unique_id=DEVICE_ID,
+        disabled_by=ConfigEntryDisabler.USER,
+        data={CONF_HOST: "other.local"},
     ).add_to_hass(hass)
     mock_config_entry.add_to_hass(hass)
     mock_client.device_id = DEVICE_ID
@@ -282,3 +343,35 @@ async def test_duplicate_identity_on_upgrade(
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
     assert mock_config_entry.unique_id is None
     assert not mock_client.open
+    issues = ir.async_get(hass)
+    issue_id = f"identity_{mock_config_entry.entry_id}"
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "device_identity_duplicate"
+    assert issue.config_entry_id == mock_config_entry.entry_id
+    await hass.config_entries.async_remove(mock_config_entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_explicit_identity_failure(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_client: FakeClient
+) -> None:
+    """An explicit identity failure is not legacy firmware silence."""
+    entry = mock_config_entry
+    entry.add_to_hass(hass)
+    with patch.object(
+        mock_client,
+        "fetch_device_id",
+        side_effect=GaggiMateDeviceError("device_identity_unavailable"),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not mock_client.open
+    issues = ir.async_get(hass)
+    issue_id = f"identity_{entry.entry_id}"
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "device_identity_unavailable"
+    mock_client.publish(93, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None

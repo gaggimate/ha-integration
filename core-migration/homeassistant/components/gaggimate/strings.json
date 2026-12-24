@@ -1,12 +1,16 @@
 {
   "config": {
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "identity_required": "Before changing the address, update the display firmware and reconnect at the original address so Home Assistant can verify the machine."
     },
     "error": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "identity_required": "No installation ID received. Check the connection and use display firmware that supports device identity.",
+      "identity_unavailable": "The display could not provide a valid installation ID. Check its firmware and try again.",
       "invalid_host": "Enter an IP address or a hostname without a URL scheme or path.",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "wrong_device": "The installation ID does not match. Check the address of the original machine."
     },
     "step": {
       "discovery_confirm": {
@@ -478,6 +482,28 @@
     },
     "trim_problems": {
       "message": "Shot history could not be fully trimmed on: {machines}. Check the logs for details."
+    }
+  },
+  "issues": {
+    "device_identity_changed": {
+      "description": "The address now points to another installation. Use Reconfigure to reconnect to the original display. Add a replacement as a new device.",
+      "title": "GaggiMate identity changed for {name}"
+    },
+    "device_identity_duplicate": {
+      "description": "Another entry already uses this installation ID. Check both addresses and your automations before removing a duplicate entry.",
+      "title": "Duplicate GaggiMate installation for {name}"
+    },
+    "device_identity_missing": {
+      "description": "The display no longer reports the saved installation ID. Check the address and restore firmware that supports device identity.",
+      "title": "GaggiMate identity missing for {name}"
+    },
+    "device_identity_unavailable": {
+      "description": "The display could not provide a valid installation ID. Check its firmware and restart the display when safe.",
+      "title": "GaggiMate identity unavailable for {name}"
+    },
+    "migration_failed": {
+      "description": "Check the saved address and look for duplicate entries. Do not edit the registry manually. Restore the pre-migration backup if necessary.",
+      "title": "GaggiMate migration failed for {name}"
     }
   },
   "services": {

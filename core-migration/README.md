@@ -14,7 +14,7 @@ From `core-migration/`, with a sibling `core` checkout and its configured develo
 PYTHONPATH=../../core ../../core/.venv-gaggimate/bin/python -B run_tests.py --adapter-coverage -q
 ```
 
-Omit `--adapter-coverage` to skip the 95% combined statement and branch coverage check for the adapter. This loads the local client and a temporary copy of this adapter, using `strings.json` as English test translations. It does not modify Core or validate generated files. Run Hassfest, translation generation and the native test suite again in the Core checkout before submission.
+Omit `--adapter-coverage` to skip the statement and branch coverage checks (95% overall and 100% for `config_flow.py`). This loads the local client and a temporary copy of this adapter, using `strings.json` as English test translations. It does not modify Core or validate generated files. Run Hassfest, translation generation and the native test suite again in the Core checkout before submission.
 
 ## SonarCloud findings on Home Assistant hooks
 
@@ -23,7 +23,7 @@ Omit `--adapter-coverage` to skip the 95% combined statement and branch coverage
 
 ## Add or remove a machine
 
-1. Connect the machine to a network reachable from Home Assistant and confirm its web interface is accessible.
+1. Use display firmware supporting `req:identity` for new entries. Connect the machine to a network reachable from Home Assistant and confirm its web interface is accessible.
 2. In your local Home Assistant development checkout, open **Settings → Devices & services → Add integration → GaggiMate**.
 3. Enter the machine's IP address or resolvable hostname as **Host** and the web interface port as **Port** (default `80`). Do not enter a URL or a path.
 
@@ -42,7 +42,9 @@ With [firmware PR #1126](https://github.com/jniebuhr/gaggimate/pull/1126), Home 
 
 Home Assistant checks the saved UUID on every connection. If it disappears (for example after a firmware downgrade) or changes after clearing the display's NVS identity, the entry stays unavailable. Check the address and restore the expected firmware or identity before resuming automations. A replacement installation is a different device. UUIDs are not authentication: use a trusted network.
 
-Older firmware that ignores `req:identity` still works for entries without a saved UUID. An explicit `device_identity_unavailable` error or invalid response blocks setup and triggers a retry for an existing entry. Discovery without a valid TXT ID only suggests the first machine; add others manually. Reserve the address and verify it before upgrading: the first successful identity check binds the existing entry to the display at that address. No address changes are inferred from a hostname alone.
+Older firmware that ignores `req:identity` still works **only for existing entries** without a saved UUID. Do not remove these entries: new setup requires a valid UUID. An explicit `device_identity_unavailable` error or invalid response blocks setup and triggers a retry for an existing entry. Discovery without a valid TXT ID only suggests the first machine; add others manually. Reserve the address and verify it before upgrading: the first successful identity check binds the existing entry to the display at that address. No address changes are inferred from a hostname alone.
+
+Use **Settings → Devices & services → GaggiMate → Reconfigure** to change the host or port. Home Assistant checks the saved UUID and live telemetry before reloading the same entry. For a legacy entry, upgrade the display and reconnect at its original address first. Check **Settings → System → Repairs** for identity or migration problems. Correct the cause and retry; recovery clears the issue automatically.
 
 ## Measurements and updates
 
@@ -67,13 +69,13 @@ Measurements arrive over a local WebSocket. Home Assistant does not poll. Sensor
 - If history trimming reports unreadable notes, check the affected shots in the machine's web interface. [Firmware v1.10.0](https://github.com/jniebuhr/gaggimate/blob/v1.10.0/src/display/plugins/ShotHistoryPlugin.cpp#L669-L676) can return `notes: null` both when no notes file exists and when it cannot open the file. With `keep_annotated` enabled, these shots are retained and trimming reports a failure. An explicit empty object (`{}`) is different: it confirms empty notes. Do not disable annotation protection just to suppress this error.
 - If pressure is absent, check whether the device supports it and whether the entity is disabled. A reading of 0 bar is not a detection failure.
 - For a support report, download diagnostics from the integration menu. The report contains connection and pressure-capability flags, not addresses or raw telemetry.
-- Setup checks normalized host and port and known legacy discovery names. Without a reported UUID, other aliases, including an IP address and an unrelated DNS name for the same machine, can still create duplicate entries.
+- Setup checks normalized host and port and known legacy discovery names. New entries also require a unique UUID. Legacy entries that have never connected to compatible firmware cannot yet be correlated with other aliases.
 
 ## Registry compatibility and discovery
 
 The reference is HACS commit `6e3e45d` (`HEAD^` of the original prototype). Its `config_flow.py` used the entered host or the Zeroconf hostname for the entry unique ID, but `entity.py` and all eight platforms used the literal connection host. The manifest advertised `_gaggimate._tcp.local.`; that historical declaration is not proof that every firmware broadcasts it.
 
-Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Existing Core prototype entries keep their entry ID as registry prefix. Learning a UUID updates only the config entry unique ID. New entries use the UUID for device and entity IDs when available, otherwise the entry ID. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted.
+Version 2 migrates locally before connecting. For v1, it checks the entry's own device and entity registry prefixes. With no registry evidence, a non-null entry unique ID indicates HACS; the v1 Core prototype had none. Missing ports default to 80. The `legacy_host` field freezes the original HACS namespace, not a hardware identifier. Existing Core prototype entries keep their entry ID as registry prefix. Learning a UUID updates only the config entry unique ID. New entries use the UUID for device and entity IDs. Mixed or unknown prefixes and conflicting legacy host claims require investigation rather than a registry rewrite. No registry rows are renamed or deleted.
 
 ## Hardware validation
 
@@ -89,4 +91,4 @@ Firmware installation, switching to nightly, cleaning cycles, deleting shots, wa
 
 ## Remaining upstream work
 
-Publish the Apache-2.0 client from a public tagged CI release. Add the Core brand assets and move this documentation into the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Test UUID persistence and rediscovery on hardware running the new firmware. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.
+Publish the Apache-2.0 client from a public tagged CI release. Add the Core brand assets and submit the [user documentation draft](docs/gaggimate.markdown) to the Home Assistant website repository. Validate discovery on real firmware and test the upgrade on a backed-up HACS instance. Test UUID persistence and rediscovery on hardware running the new firmware. See [the quality checklist](homeassistant/components/gaggimate/quality_scale.yaml) for the detailed checklist.

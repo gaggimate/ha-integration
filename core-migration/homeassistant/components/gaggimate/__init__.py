@@ -17,6 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 from .client import create_client
 from .const import CONF_LEGACY_HOST, DEFAULT_PORT, DOMAIN
 from .coordinator import GaggiMateConfigEntry, GaggiMateCoordinator
+from .issues import async_set_issue
 from .services import async_setup_services
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -91,6 +92,15 @@ def _check_legacy_host(
 
 async def async_migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> None:
     """Keep the registry namespace used by either version-one implementation."""
+    try:
+        _migrate_entry(hass, entry)
+    except ConfigEntryError:
+        async_set_issue(hass, entry, "migration", "migration_failed")
+        raise
+    async_set_issue(hass, entry, "migration", None)
+
+
+def _migrate_entry(hass: HomeAssistant, entry: GaggiMateConfigEntry) -> None:
     if entry.version == 2 and entry.minor_version == 1:
         return
 

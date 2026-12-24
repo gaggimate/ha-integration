@@ -1,4 +1,5 @@
 rules:
+  # User documentation is staged in docs/gaggimate.markdown, not yet published.
   # Bronze
   action-setup: done
   appropriate-polling:
@@ -25,15 +26,15 @@ rules:
     comment: The integration does not provide triggers.
   entity-event-setup: done
   entity-unique-id:
-    status: todo
-    comment: New identified installations use the UUID. Migrated and legacy entries retain their original registry namespace.
+    status: done
+    comment: New entries use the installation UUID and entity key. Existing registry IDs survive upgrades.
   has-entity-name: done
   runtime-data: done
   test-before-configure: done
   test-before-setup: done
   unique-config-entry:
-    status: todo
-    comment: UUIDs deduplicate aliases; legacy firmware only supports endpoint checks.
+    status: done
+    comment: Every new entry requires a verified display UUID. Legacy entries adopt it on upgrade.
 
   # Silver
   action-exceptions: done
@@ -53,15 +54,15 @@ rules:
 
   # Gold
   devices:
-    status: todo
-    comment: New devices use the installation UUID when available. Existing device identifiers remain unchanged.
+    status: done
+    comment: Entities share a device with firmware metadata and a local configuration URL.
   diagnostics: done
   discovery-update-info:
-    status: todo
-    comment: Verified UUIDs allow endpoint updates; legacy devices require a stable address.
+    status: done
+    comment: Update endpoints only after matching the advertised UUID to the live display.
   discovery:
     status: done
-    comment: Confirm new machines and check telemetry and advertised UUIDs. First-entry fallback for legacy firmware.
+    comment: Confirm new machines and check telemetry and advertised UUIDs. Discovery without TXT still requires a WebSocket UUID.
   docs-data-update: todo
   docs-examples: todo
   docs-known-limitations: todo
@@ -79,11 +80,11 @@ rules:
   exception-translations: done
   icon-translations: done
   reconfiguration-flow:
-    status: todo
-    comment: Manual reconfiguration still needs a flow for UUID-bound entries.
+    status: done
+    comment: Verify the original UUID before changing host or port.
   repair-issues:
-    status: todo
-    comment: Review user-actionable failure cases for control and firmware updates.
+    status: done
+    comment: Report identity and registry conflicts and clear them on recovery.
   stale-devices:
     status: exempt
     comment: One fixed machine belongs to each config entry.

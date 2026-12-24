@@ -49,6 +49,9 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
     if coverage is not None:
         coverage.stop()
         total = coverage.report(show_missing=True, precision=2)
-        if result == pytest.ExitCode.OK and total < 95:
+        flow = coverage.report(
+            morfs=[str(package / "config_flow.py")], show_missing=True, precision=2
+        )
+        if result == pytest.ExitCode.OK and (total < 95 or flow < 100):
             result = pytest.ExitCode.TESTS_FAILED
     raise SystemExit(result)

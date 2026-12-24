@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "gaggimate-client"
 version = "0.1.0.dev0"
-description = "Asynchronous Python client for GaggiMate"
+description = "Typed asynchronous Python client for GaggiMate espresso machines over WebSocket and HTTP"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -22,7 +22,9 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/EyJunge1/ha-integration"
+Repository = "https://github.com/gaggimate/ha-integration"
+Source = "https://github.com/gaggimate/ha-integration"
+Issues = "https://github.com/gaggimate/ha-integration/issues"
 "Device protocol" = "https://github.com/jniebuhr/gaggimate/blob/master/docs/websocket-api.yaml"
 
 [project.optional-dependencies]

@@ -5,10 +5,15 @@ from ipaddress import ip_address
 import logging
 from typing import Any, override
 
-from gaggimate_client import GaggiMateError, normalize_device_id
+from gaggimate_client import GaggiMateDeviceError, GaggiMateError, normalize_device_id
 import probatio
 
-from homeassistant.config_entries import SOURCE_ZEROCONF, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
+    SOURCE_ZEROCONF,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -44,6 +49,11 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
     def _configured(self, host: str, port: int) -> bool:
         """Reject known endpoints, including HACS Zeroconf hostname aliases."""
         for entry in self._async_current_entries():
+            if (
+                self.source == SOURCE_RECONFIGURE
+                and entry is self._get_reconfigure_entry()
+            ):
+                continue
             if self.source == SOURCE_ZEROCONF and not self._advertised_id:
                 return True
             if entry.data.get(CONF_PORT, DEFAULT_PORT) != port:
@@ -98,6 +108,15 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the endpoint only for a previously identified installation."""
+        entry = self._get_reconfigure_entry()
+        if not normalize_device_id(entry.unique_id):
+            return self.async_abort(reason="identity_required")
+        return await self.async_step_user(user_input)
+
     @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -110,9 +129,12 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             if not isinstance(result, str):
                 return result
             errors[CONF_HOST if result == "invalid_host" else "base"] = result
+        suggestions = user_input
+        if self.source == SOURCE_RECONFIGURE and suggestions is None:
+            suggestions = dict(self._get_reconfigure_entry().data)
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(_SCHEMA, user_input),
+            data_schema=self.add_suggested_values_to_schema(_SCHEMA, suggestions),
             errors=errors,
         )
 
@@ -129,6 +151,8 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             async with client, aclosing(client.snapshots()) as stream:
                 _, device_id = await async_probe(client, stream)
+        except GaggiMateDeviceError:
+            return "identity_unavailable"
         except GaggiMateError:
             return "cannot_connect"
         except Exception:
@@ -136,15 +160,21 @@ class GaggiMateConfigFlow(ConfigFlow, domain=DOMAIN):
             return "unknown"
         if self._configured(host, port):
             return self.async_abort(reason="already_configured")
+        if not device_id:
+            return "identity_required"
         if self._advertised_id and device_id != self._advertised_id:
-            return "cannot_connect"
+            return "wrong_device"
         data: dict[str, Any] = {CONF_HOST: host, CONF_PORT: port}
-        if device_id:
-            await self.async_set_unique_id(device_id)
-            self._abort_if_unique_id_configured(
-                updates=data if self.source == SOURCE_ZEROCONF else None
-            )
-            data[CONF_REGISTRY_ID] = device_id
+        if self.source == SOURCE_RECONFIGURE:
+            entry = self._get_reconfigure_entry()
+            if device_id != normalize_device_id(entry.unique_id):
+                return "wrong_device"
+            return self.async_update_reload_and_abort(entry, data_updates=data)
+        await self.async_set_unique_id(device_id)
         if rediscovery:
+            self._abort_if_unique_id_configured(updates=data)
+            # The entry may have been removed while the probe was running.
             return self.async_abort(reason="already_configured")
+        self._abort_if_unique_id_configured()
+        data[CONF_REGISTRY_ID] = device_id
         return self.async_create_entry(title=host, data=data)
